@@ -34,63 +34,10 @@
 #include <cmath>
 #include <limits>
 
+#include <SDL3/SDL.h>
+
 #ifndef NO_MOVIE
 #include <Audio/AudioDevice.hpp>
-#endif
-
-#ifdef USE_XLIB
-#include <X11/extensions/Xrandr.h>
-#endif
-
-#ifdef USE_XINERAMA
-#include <X11/extensions/Xinerama.h>
-#endif
-
-#ifdef USE_BCM
-#include <bcm_host.h>
-#endif
-
-#ifdef USE_DRM
-#include <unistd.h>
-#include <fcntl.h>
-#include <stdio.h>
-#include <xf86drm.h>
-#include <xf86drmMode.h>
-#include <string.h>
-#endif
-
-#ifdef SFML_SYSTEM_MACOS
-#include <CoreVideo/CoreVideo.h>
-#endif
-
-#ifdef SFML_SYSTEM_WINDOWS
-
-#include <windows.h>
-
-BOOL CALLBACK my_mon_enum_proc( HMONITOR, HDC, LPRECT mon_rect, LPARAM data )
-{
-	std::vector < FeMonitor > *monitors = (std::vector < FeMonitor > *)data;
-
-	FeMonitor mon(
-		monitors->size(),
-		mon_rect->right - mon_rect->left,
-		mon_rect->bottom - mon_rect->top );
-
-	mon.transform = sf::Transform().translate( mon_rect->left, mon_rect->top );
-
-	FeDebug() << "Multimon: monitor #" << monitors->size()
-		<< ": " << mon.size.x << "x" << mon.size.y << " @ "
-		<< mon_rect->left << "," << mon_rect->top << std::endl;
-
-	// make sure primary monitor is first in m_mon vector
-	//
-	if (( mon_rect->left == 0 ) && ( mon_rect->top == 0 ))
-		monitors->insert( monitors->begin(), mon );
-	else
-		monitors->push_back( mon );
-
-	return TRUE;
-}
 #endif
 
 FeFontContainer::FeFontContainer()
@@ -213,195 +160,80 @@ FePresent::FePresent( FeSettings *fesettings, FeFontContainer &defaultfont, FeWi
 void FePresent::init_monitors()
 {
 	m_mon.clear();
+	m_refresh_rate = 0;
 
 	//
-	// Handle multi-monitors
+	// Handle multi-monitors and determine display's refresh rate via SDL3
 	//
-	// We support multi-monitor setups on MS-Windows when in fullscreen or "fillscreen" mode
-	// We also determine display's refresh rate here
-	//
-
-#if defined(SFML_SYSTEM_MACOS)
-	CGDirectDisplayID display_id = CGMainDisplayID();
-	CGDisplayModeRef display_mode = CGDisplayCopyDisplayMode( display_id );
-	size_t refresh_rate = CGDisplayModeGetRefreshRate( display_mode );
-
-	if ( refresh_rate == 0 )
+	SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+	if ( primary != 0 )
 	{
-		CVDisplayLinkRef display_link;
-		CVDisplayLinkCreateWithCGDisplay( display_id, &display_link );
-		const CVTime time = CVDisplayLinkGetNominalOutputVideoRefreshPeriod( display_link );
-		if ( !( time.flags & kCVTimeIsIndefinite ))
-			m_refresh_rate = (int)( (float)time.timeScale / (float)time.timeValue + 0.5f );
+		const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode( primary );
+		if ( mode && mode->refresh_rate > 0.f )
+			m_refresh_rate = static_cast<int>( mode->refresh_rate + 0.5f );
 	}
-	else
-		m_refresh_rate = refresh_rate;
-#endif
 
-#if defined(USE_BCM)
-	bcm_host_init();
-	TV_DISPLAY_STATE_T tvstate;
-	if ( vc_tv_get_display_state( &tvstate ) == 0 )
-		m_refresh_rate = tvstate.display.hdmi.frame_rate;
-#endif
-
-#if defined(USE_DRM)
-	#define MAX_DRM_DEVICES 64
-
-	drmDevicePtr devices[MAX_DRM_DEVICES] = { NULL };
-	int num_devices, fd = -1;
-
-	num_devices = drmGetDevices2( 0, devices, MAX_DRM_DEVICES );
-	for ( int i = 0; i < num_devices; i++ )
-	{
-		drmDevicePtr device = devices[i];
-		int ret;
-
-		if ( !( device->available_nodes & ( 1 << DRM_NODE_PRIMARY )))
-			continue;
-
-		int drm_fd = open( device->nodes[DRM_NODE_PRIMARY], O_RDWR | O_CLOEXEC );
-		drmModeRes *p_res = drmModeGetResources( drm_fd );
-
-		if ( p_res )
-			for ( int j = 0; j < p_res->count_connectors; j++ )
-			{
-				drmModeConnector *p_connector = drmModeGetConnector( drm_fd, p_res->connectors[j] );
-				drmModeEncoder *encoder;
-				drmModeCrtc *crtc;
-				encoder = drmModeGetEncoder( drm_fd, p_connector->encoder_id );
-				drmModeModeInfo mode_info;
-				memset( &mode_info, 0, sizeof( drmModeModeInfo ));
-				if ( encoder != NULL )
-				{
-					crtc = drmModeGetCrtc( drm_fd, encoder->crtc_id );
-					drmModeFreeEncoder( encoder );
-					if ( crtc != NULL )
-					{
-						if ( crtc->mode_valid )
-							m_refresh_rate = crtc->mode.vrefresh;
-						drmModeFreeCrtc( crtc );
-					}
-				}
-			}
-		close( drm_fd );
-	}
-	drmFreeDevices( devices, num_devices );
-#endif
-
-#if defined(SFML_SYSTEM_WINDOWS)
-	DEVMODE devMode;
-	memset( &devMode, 0, sizeof(DEVMODE) );
-	devMode.dmSize = sizeof(DEVMODE);
-	devMode.dmDriverExtra = 0;
-
-	if ( EnumDisplaySettings( NULL, ENUM_CURRENT_SETTINGS, &devMode ) != 0 )
-		m_refresh_rate = devMode.dmDisplayFrequency;
-
+	bool set_first = true;
 	if ( m_feSettings->get_info_bool( FeSettings::MultiMon )
 		&& !is_windowed_mode( m_feSettings->get_window_mode() ) )
 	{
-		EnumDisplayMonitors( NULL, NULL, my_mon_enum_proc, (LPARAM)&m_mon );
-
-		//
-		// The Windows virtual screen can have a negative valued top left corner, whereas in SFML we
-		// always have a 0,0 top left.  So we correct the transforms in m_mon to SFML's coordinates now.
-		//
-		int translate_x = -GetSystemMetrics( SM_XVIRTUALSCREEN );
-		int translate_y = -GetSystemMetrics( SM_YVIRTUALSCREEN );
-
-		//
-		// On Windows 'Fill screen' mode our window is offscreen 1 pixel in each direction, so correct
-		// for that here to align draw area with screen
-		//
-		if ( m_feSettings->get_window_mode() == FeSettings::Default )
+		int count = 0;
+		SDL_DisplayID *displays = SDL_GetDisplays( &count );
+		if ( displays && count > 0 )
 		{
-			translate_x += 1;
-			translate_y += 1;
-		}
-
-		sf::Transform correction = sf::Transform().translate( translate_x, translate_y );
-
-		for ( std::vector<FeMonitor>::iterator itr=m_mon.begin(); itr!=m_mon.end(); ++itr )
-			(*itr).transform *= correction;
-	}
-	else
-#elif defined(USE_XLIB)
-
-	Display *xdisp = XOpenDisplay( NULL );
-	if ( !xdisp )
-	{
-		FeLog() << "Unable to open x display" << std::endl;
-	}
-	else
-	{
-		Window root = RootWindow( xdisp, 0 );
-		XRRScreenConfiguration *xconf = XRRGetScreenInfo( xdisp, root );
-		m_refresh_rate = XRRConfigCurrentRate( xconf );
-		XRRFreeScreenConfigInfo( xconf );
-	}
-
- #if !defined(USE_XINERAMA)
-	XCloseDisplay( xdisp );
- #else
-	bool set_first=true;
-	if ( xdisp && ( m_feSettings->get_info_bool( FeSettings::MultiMon ) )
-		&& !is_windowed_mode( m_feSettings->get_window_mode() ) )
-	{
-		int num = 0;
-		XineramaScreenInfo *si = XineramaQueryScreens( xdisp, &num );
-
-		if ( !si )
-		{
-			FeLog() << "Unable to query Xinerama screens" << std::endl;
-			set_first=true;
-		}
-		else
-		{
-			for ( int i=0; i<num; i++ )
+			int min_x = 0, min_y = 0;
+			bool first_bounds = true;
+			for ( int i = 0; i < count; ++i )
 			{
-				FeMonitor mon(
-					si[i].screen_number,
-					si[i].width,
-					si[i].height );
-
-				mon.transform = sf::Transform().translate(
-					si[i].x_org,
-					si[i].y_org );
-
-				FeDebug() << "Multimon: monitor #" << si[i].screen_number
-					<< ": " << mon.size.x << "x" << mon.size.y << " @ "
-					<< si[i].x_org << "," << si[i].y_org << std::endl;
-
-				m_mon.push_back( mon );
+				SDL_Rect b;
+				if ( SDL_GetDisplayBounds( displays[i], &b ) )
+				{
+					if ( first_bounds )
+					{
+						min_x = b.x;
+						min_y = b.y;
+						first_bounds = false;
+					}
+					else
+					{
+						if ( b.x < min_x ) min_x = b.x;
+						if ( b.y < min_y ) min_y = b.y;
+					}
+				}
 			}
-			set_first=false;
-			XFree( si );
-		}
-	}
 
-	if ( xdisp )
-		XCloseDisplay( xdisp );
+			for ( int i = 0; i < count; ++i )
+			{
+				SDL_Rect b;
+				if ( SDL_GetDisplayBounds( displays[i], &b ) )
+				{
+					FeMonitor mon( static_cast<int>( m_mon.size() ), b.w, b.h );
+					mon.transform = FeTransform().translate(
+						static_cast<float>( b.x - min_x ),
+						static_cast<float>( b.y - min_y ) );
+
+					FeDebug() << "Multimon: monitor #" << i
+						<< ": " << mon.size.x << "x" << mon.size.y << " @ "
+						<< ( b.x - min_x ) << "," << ( b.y - min_y ) << std::endl;
+
+					if ( displays[i] == primary )
+						m_mon.insert( m_mon.begin(), mon );
+					else
+						m_mon.push_back( mon );
+				}
+			}
+
+			if ( !m_mon.empty() )
+				set_first = false;
+		}
+		if ( displays )
+			SDL_free( displays );
+	}
 
 	if ( set_first )
- #endif
-#endif
 	{
-		FeMonitor mc( 0, m_window.get_win().getSize().x, m_window.get_win().getSize().y );
-
-#ifdef SFML_SYSTEM_WINDOWS
-		//
-		// On Windows 'Fill screen' mode our window is offscreen 1 pixel in each direction, so correct
-		// for that here to align draw area with screen.
-		//
-		if ( m_feSettings->get_window_mode() == FeSettings::Default )
-		{
-			mc.size.x -= 2;
-			mc.size.y -= 2;
-			mc.transform = sf::Transform().translate( 1, 1 );
-		}
-#endif
-
+		FeVector2u wsize = m_window.getSize();
+		FeMonitor mc( 0, static_cast<int>( wsize.x ), static_cast<int>( wsize.y ) );
 		m_mon.push_back( mc );
 	}
 
@@ -432,7 +264,7 @@ void FePresent::clear()
 	// mute and toggle rotation are kept whenever the layout is changed
 	//
 	m_listBox=NULL; // listbox gets deleted with the m_mon.elements below
-	m_transform = sf::Transform();
+	m_transform = FeTransform();
 	m_currentFont = &m_defaultFont;
 	m_defaultFont.clear_font();
 	m_layoutFontName = m_feSettings->get_info( FeSettings::DefaultFont );
@@ -493,7 +325,7 @@ void FePresent::clear()
 	FeBlend::clear_default_shaders();
 }
 
-void FePresent::draw( sf::RenderTarget& target, sf::RenderStates states ) const
+void FePresent::draw( FeRenderTarget& target, FeRenderStates states ) const
 {
 	std::vector<FeBasePresentable *>::const_iterator itl;
 
@@ -585,14 +417,26 @@ FeImage *FePresent::add_surface( int w, int h, FePresentableParent &p )
 	//
 	FeImage *new_image = new FeImage( p, new_surface, 0, 0, w, h );
 	new_image->set_scale_factor( m_layoutScale.x, m_layoutScale.y );
-	if ( sf::Shader::isAvailable() )
+	if ( FeShaderProgram::isAvailable() )
 		new_image->set_blend_mode( FeBlend::Premultiplied );
 
 	new_image->texture_changed();
 
 	flag_redraw();
 	p.elements.push_back( new_image );
-	m_texturePool.push_back( new_surface );
+
+	// Keep m_texturePool sorted by descending nesting_level so inner surfaces
+	// are redrawn before outer surfaces that contain them.
+	int new_level = new_surface->get_nesting_level();
+	std::vector<FeBaseTextureContainer *>::iterator it = m_texturePool.begin();
+	for ( ; it != m_texturePool.end(); ++it )
+	{
+		FePresentableParent *pp = (*it)->get_presentable_parent();
+		int level = pp ? pp->get_nesting_level() : 0;
+		if ( level < new_level )
+			break;
+	}
+	m_texturePool.insert( it, new_surface );
 	return new_image;
 }
 
@@ -1271,7 +1115,7 @@ bool FePresent::saver_activation_check()
 	if ( !saver_active && ( saver_timeout > 0 ))
 	{
 		if ( ( m_layoutTimer.getElapsedTime() - m_lastInput )
-				> sf::seconds( saver_timeout ) )
+				> fe_seconds( static_cast<float>( saver_timeout ) ) )
 		{
 			load_screensaver();
 			return true;
@@ -1279,11 +1123,11 @@ bool FePresent::saver_activation_check()
 	}
 
 	// Protect against integer overflow of the layout time,  which is limited by our usage of
-	// sf::Time::asMilliseconds().  asMillseconds() returns sf::Int32, which maxes out at ~2billion
+	// FeTime::asMilliseconds().  asMilliseconds() returns int32_t, which maxes out at ~2billion
 	//
 	// THis means the layout is forced by AM to reset after about a month of running
 	//
-	if ( m_layoutTimer.getElapsedTime().asMilliseconds() > std::numeric_limits<sf::Int32>::max() - 10000 )
+	if ( m_layoutTimer.getElapsedTime().asMilliseconds() > std::numeric_limits<int32_t>::max() - 10000 )
 		load_layout();
 
 	return false;
@@ -1394,7 +1238,7 @@ void FePresent::toggle_mute()
 		(*its)->set_volume( sound_vol );
 }
 
-const sf::Transform &FePresent::get_transform() const
+const FeTransform &FePresent::get_transform() const
 {
 	return m_transform;
 }

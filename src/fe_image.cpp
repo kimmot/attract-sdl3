@@ -157,7 +157,7 @@ void FeBaseTextureContainer::transition_swap( FeBaseTextureContainer *o )
 
 	//
 	// Now update the images to point at their new parent textures.
-	// texture_changed() will also cause them to update their sf::Sprite
+	// texture_changed() will also cause them to update their FeSprite
 	// accordingly
 	//
 	std::vector< FeImage * >::iterator itr;
@@ -278,15 +278,23 @@ bool FeTextureContainer::fix_masked_image()
 {
 	bool retval=false;
 
-	sf::Image tmp_img = m_texture.copyToImage();
-	sf::Vector2u tmp_s = tmp_img.getSize();
-
-	if (( tmp_s.x > 0 ) && ( tmp_s.y > 0 ))
+	std::vector<uint8_t> pixels;
+	unsigned int w = 0, h = 0;
+	if ( m_texture.copyToPixels( pixels, w, h ) && ( w > 0 ) && ( h > 0 ) )
 	{
-		sf::Color p = tmp_img.getPixel( 0, 0 );
-		tmp_img.createMaskFromColor( p );
+		uint8_t r0 = pixels[0];
+		uint8_t g0 = pixels[1];
+		uint8_t b0 = pixels[2];
+		uint8_t a0 = pixels[3];
 
-		if ( m_texture.loadFromImage( tmp_img ) )
+		size_t count = static_cast<size_t>( w ) * h * 4;
+		for ( size_t i = 0; i < count; i += 4 )
+		{
+			if ( pixels[i] == r0 && pixels[i + 1] == g0 && pixels[i + 2] == b0 && pixels[i + 3] == a0 )
+				pixels[i + 3] = 0;
+		}
+
+		if ( m_texture.loadFromPixels( w, h, pixels.data() ) )
 			retval=true;
 
 		notify_texture_change();
@@ -314,12 +322,13 @@ bool FeTextureContainer::load_with_ffmpeg(
 
 		if ( !file_exists( path ) )
 		{
-			m_texture = sf::Texture();
+			m_texture = FeTexture();
 			return false;
 		}
 
 		m_movie = new FeMedia( FeMedia::AudioVideo );
-		res = m_movie->open( path, filename, &m_texture );
+		// TODO(Phase 5): pass &m_texture once FeMedia::open() takes FeTexture*
+		res = m_movie->open( path, filename );
 	}
 	else
 	{
@@ -331,12 +340,13 @@ bool FeTextureContainer::load_with_ffmpeg(
 
 		if ( !file_exists( loaded_name ) )
 		{
-			m_texture = sf::Texture();
+			m_texture = FeTexture();
 			return false;
 		}
 
 		m_movie = new FeMedia( FeMedia::AudioVideo );
-		res = m_movie->open( "", loaded_name, &m_texture );
+		// TODO(Phase 5): pass &m_texture once FeMedia::open() takes FeTexture*
+		res = m_movie->open( "", loaded_name );
 	}
 
 	if ( !res )
@@ -344,7 +354,7 @@ bool FeTextureContainer::load_with_ffmpeg(
 		FeLog() << "ERROR loading video: "
 			<< loaded_name << std::endl;
 
-		m_texture = sf::Texture();
+		m_texture = FeTexture();
 		delete m_movie;
 		m_movie = NULL;
 		return false;
@@ -395,7 +405,7 @@ bool FeTextureContainer::try_to_load(
 
 		if ( !file_exists( path ) )
 		{
-			m_texture = sf::Texture();
+			m_texture = FeTexture();
 			return false;
 		}
 
@@ -427,7 +437,7 @@ bool FeTextureContainer::try_to_load(
 
 		if ( !file_exists( loaded_name ) )
 		{
-			m_texture = sf::Texture();
+			m_texture = FeTexture();
 			return false;
 		}
 
@@ -438,7 +448,7 @@ bool FeTextureContainer::try_to_load(
 	m_file_name = loaded_name;
 
 	// resize our texture accordingly
-	if ( m_texture.getSize() != sf::Vector2u( m_entry->get_width(), m_entry->get_height() ) )
+	if ( m_texture.getSize() != FeVector2u( m_entry->get_width(), m_entry->get_height() ) )
 		m_texture.create( m_entry->get_width(), m_entry->get_height() );
 
 	if ( data )
@@ -446,16 +456,14 @@ bool FeTextureContainer::try_to_load(
 		m_texture.update( data );
 		il.release_entry( &m_entry ); // don't need entry any more
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
 		if ( m_mipmap ) m_texture.generateMipmap();
-#endif
 		m_texture.setSmooth( m_smooth );
 	}
 
 	return true;
 }
 
-const sf::Texture &FeTextureContainer::get_texture()
+const FeTexture &FeTextureContainer::get_texture()
 {
 	return m_texture;
 }
@@ -572,7 +580,7 @@ void FeTextureContainer::internal_update_selection( FeSettings *feSettings )
 		if ( image_list.empty() )
 		{
 			clear();
-			m_texture = sf::Texture();
+			m_texture = FeTexture();
 		}
 		else
 		{
@@ -620,9 +628,7 @@ bool FeTextureContainer::tick( FeSettings *feSettings, bool play_movies )
 		if ( il.check_loaded( m_entry ) )
 		{
 			m_texture.update( m_entry->get_data() );
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
 			if ( m_mipmap ) m_texture.generateMipmap();
-#endif
 			m_texture.setSmooth( m_smooth );
 
 			il.release_entry( &m_entry );
@@ -674,9 +680,7 @@ bool FeTextureContainer::tick( FeSettings *feSettings, bool play_movies )
 		if ( m_movie->tick() )
 		{
 			m_frame_displayed=true;
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
 			if ( m_mipmap ) m_texture.generateMipmap();
-#endif
 			return true;
 		}
 	}
@@ -827,7 +831,7 @@ void FeTextureContainer::load_from_archive( const char *a, const char *n )
 	if ( filename.empty() )
 	{
 		clear();
-		m_texture = sf::Texture();
+		m_texture = FeTexture();
 		notify_texture_change();
 		return;
 	}
@@ -919,9 +923,7 @@ bool FeTextureContainer::get_smooth() const
 void FeTextureContainer::set_mipmap( bool m )
 {
 	m_mipmap = m;
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
 	if ( m_mipmap && !m_movie) m_texture.generateMipmap();
-#endif
 }
 
 bool FeTextureContainer::get_mipmap() const
@@ -972,7 +974,7 @@ FeSurfaceTextureContainer::~FeSurfaceTextureContainer()
 	}
 }
 
-const sf::Texture &FeSurfaceTextureContainer::get_texture()
+const FeTexture &FeSurfaceTextureContainer::get_texture()
 {
 	return m_texture.getTexture();
 }
@@ -1004,7 +1006,7 @@ void FeSurfaceTextureContainer::on_redraw_surfaces()
 	//
 	// Draw the surface's draw list to the render texture
 	//
-	if ( m_clear ) m_texture.clear( sf::Color::Transparent );
+	if ( m_clear ) m_texture.clear( FeColor::Transparent );
 	for ( std::vector<FeBasePresentable *>::const_iterator itr = elements.begin();
 				itr != elements.end(); ++itr )
 	{
@@ -1091,7 +1093,7 @@ FeImage::~FeImage()
 {
 }
 
-const sf::Texture *FeImage::get_texture()
+const FeTexture *FeImage::get_texture()
 {
 	if ( m_tex )
 		return &(m_tex->get_texture());
@@ -1117,7 +1119,7 @@ void FeImage::texture_changed( FeBaseTextureContainer *new_tex )
 
 	//  reset texture rect now to the one reported by the new texture object
 	m_sprite.setTextureRect(
-		sf::IntRect( 0, 0, m_tex->get_texture().getSize().x, m_tex->get_texture().getSize().y ) );
+		FeIntRect( 0, 0, static_cast<int>(m_tex->get_texture().getSize().x), static_cast<int>(m_tex->get_texture().getSize().y) ) );
 
 	scale();
 }
@@ -1158,12 +1160,12 @@ bool FeImage::fix_masked_image()
 }
 
 
-void FeImage::draw(sf::RenderTarget& target, sf::RenderStates states) const
+void FeImage::draw(FeRenderTarget& target, FeRenderStates states) const
 {
 	FeShader *s = get_shader();
 	if ( s )
 	{
-		const sf::Shader *sh = s->get_shader();
+		const FeShaderProgram *sh = s->get_shader();
 		if ( sh )
 			states.shader = sh;
 	}
@@ -1177,7 +1179,7 @@ void FeImage::draw(sf::RenderTarget& target, sf::RenderStates states) const
 
 void FeImage::scale()
 {
-	sf::IntRect texture_rect = m_sprite.getTextureRect();
+	FeIntRect texture_rect = m_sprite.getTextureRect();
 	float ratio = m_tex->get_sample_aspect_ratio();
 
 	if (( texture_rect.width == 0 ) || ( texture_rect.height == 0 ))
@@ -1185,7 +1187,7 @@ void FeImage::scale()
 
 	bool scale=false;
 	float scale_x( 1.0 ), scale_y( 1.0 );
-	sf::Vector2f final_pos = m_pos;
+	FeVector2f final_pos = m_pos;
 
 	if ( m_size.x > 0.0 )
 	{
@@ -1212,7 +1214,7 @@ void FeImage::scale()
 				// We have a size set in both directions and are preserving the aspect
 				// ratio, so calculate how we will centre the image in the space we have
 				//
-				sf::Transform t;
+				FeTransform t;
 				t.rotate( m_sprite.getRotation() );
 
 				if ( scale_x > scale_y * ratio ) // centre in x direction
@@ -1237,23 +1239,23 @@ void FeImage::scale()
 	}
 
 	if ( scale )
-		m_sprite.setScale( sf::Vector2f( scale_x, scale_y ) );
+		m_sprite.setScale( FeVector2f( scale_x, scale_y ) );
 
 	m_sprite.setPosition( final_pos );
 	m_sprite.setOrigin( m_origin.x / scale_x, m_origin.y / scale_y );
 }
 
-const sf::Vector2f &FeImage::getPosition() const
+const FeVector2f &FeImage::getPosition() const
 {
 	return m_pos;
 }
 
-const sf::Vector2f &FeImage::getSize() const
+const FeVector2f &FeImage::getSize() const
 {
 	return m_size;
 }
 
-void FeImage::setSize( const sf::Vector2f &s )
+void FeImage::setSize( const FeVector2f &s )
 {
 	if ( s != m_size )
 	{
@@ -1263,7 +1265,7 @@ void FeImage::setSize( const sf::Vector2f &s )
 	}
 }
 
-void FeImage::setPosition( const sf::Vector2f &p )
+void FeImage::setPosition( const FeVector2f &p )
 {
 	if ( p != m_pos )
 	{
@@ -1288,12 +1290,12 @@ void FeImage::setRotation( float r )
 	}
 }
 
-const sf::Color &FeImage::getColor() const
+const FeColor &FeImage::getColor() const
 {
 	return m_sprite.getColor();
 }
 
-void FeImage::setColor( const sf::Color &c )
+void FeImage::setColor( const FeColor &c )
 {
 	if ( c != m_sprite.getColor() )
 	{
@@ -1302,17 +1304,17 @@ void FeImage::setColor( const sf::Color &c )
 	}
 }
 
-const sf::Vector2u FeImage::getTextureSize() const
+const FeVector2u FeImage::getTextureSize() const
 {
 	return m_tex->get_texture().getSize();
 }
 
-const sf::IntRect &FeImage::getTextureRect() const
+const FeIntRect &FeImage::getTextureRect() const
 {
 	return m_sprite.getTextureRect();
 }
 
-void FeImage::setTextureRect( const sf::IntRect &r )
+void FeImage::setTextureRect( const FeIntRect &r )
 {
 	if ( r != m_sprite.getTextureRect() )
 	{
@@ -1534,28 +1536,28 @@ bool FeImage::get_preserve_aspect_ratio() const
 
 void FeImage::set_subimg_x( int x )
 {
-	sf::IntRect r = getTextureRect();
+	FeIntRect r = getTextureRect();
 	r.left=x;
 	setTextureRect( r );
 }
 
 void FeImage::set_subimg_y( int y )
 {
-	sf::IntRect r = getTextureRect();
+	FeIntRect r = getTextureRect();
 	r.top=y;
 	setTextureRect( r );
 }
 
 void FeImage::set_subimg_width( int w )
 {
-	sf::IntRect r = getTextureRect();
+	FeIntRect r = getTextureRect();
 	r.width=w;
 	setTextureRect( r );
 }
 
 void FeImage::set_subimg_height( int h )
 {
-	sf::IntRect r = getTextureRect();
+	FeIntRect r = getTextureRect();
 	r.height=h;
 	setTextureRect( r );
 }

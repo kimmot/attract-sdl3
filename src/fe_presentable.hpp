@@ -23,18 +23,12 @@
 #ifndef FE_PRESENTABLE_HPP
 #define FE_PRESENTABLE_HPP
 
-#include <SFML/System/Vector2.hpp>
+#include "fe_graphics.hpp"
 #include <vector>
 
 class FeSettings;
 class FeShader;
 class FePresentableParent;
-
-namespace sf
-{
-	class Drawable;
-	class Color;
-};
 
 class FeBasePresentable
 {
@@ -52,15 +46,15 @@ public:
 	virtual void on_new_list( FeSettings * );
 	virtual void set_scale_factor( float, float );
 
-	virtual const sf::Drawable &drawable() const=0;
-	virtual const sf::Vector2f &getPosition() const=0;
-	virtual void setPosition( const sf::Vector2f & )=0;
-	virtual const sf::Vector2f &getSize() const=0;
-	virtual void setSize( const sf::Vector2f & )=0;
+	virtual const FeDrawable &drawable() const=0;
+	virtual const FeVector2f &getPosition() const=0;
+	virtual void setPosition( const FeVector2f & )=0;
+	virtual const FeVector2f &getSize() const=0;
+	virtual void setSize( const FeVector2f & )=0;
 	virtual float getRotation() const=0;
 	virtual void setRotation( float )=0;
-	virtual const sf::Color &getColor() const=0;
-	virtual void setColor( const sf::Color & )=0;
+	virtual const FeColor &getColor() const=0;
+	virtual void setColor( const FeColor & )=0;
 	virtual int getIndexOffset() const=0;
 	virtual void setIndexOffset( int io )=0;
 	virtual int getFilterOffset() const=0;

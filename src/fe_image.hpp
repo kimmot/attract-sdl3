@@ -23,7 +23,7 @@
 #ifndef FE_IMAGE_HPP
 #define FE_IMAGE_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_graphics.hpp"
 #include "sprite.hpp"
 #include "fe_presentable.hpp"
 #include "fe_blend.hpp"
@@ -50,7 +50,7 @@ class FeBaseTextureContainer
 public:
 	virtual ~FeBaseTextureContainer();
 
-	virtual const sf::Texture &get_texture()=0;
+	virtual const FeTexture &get_texture()=0;
 
 	virtual void on_new_selection( FeSettings *feSettings )=0;
 	virtual void on_end_navigation( FeSettings *feSettings )=0;
@@ -131,7 +131,7 @@ public:
 
 	~FeTextureContainer();
 
-	const sf::Texture &get_texture();
+	const FeTexture &get_texture();
 	bool get_visible() const;
 
 	void on_new_selection( FeSettings *feSettings );
@@ -195,7 +195,7 @@ private:
 	void internal_update_selection( FeSettings *feSettings );
 	void clear();
 
-	sf::Texture m_texture;
+	FeTexture m_texture;
 
 	std::string m_art_name; // artwork label/template name (dynamic images)
 	std::string m_file_name; // the name of the loaded file
@@ -223,7 +223,7 @@ public:
 	FeSurfaceTextureContainer( int width, int height );
 	~FeSurfaceTextureContainer();
 
-	const sf::Texture &get_texture();
+	const FeTexture &get_texture();
 
 	void on_new_selection( FeSettings *feSettings );
 	void on_end_navigation( FeSettings *feSettings );
@@ -246,25 +246,25 @@ public:
 	FePresentableParent *get_presentable_parent();
 
 private:
-	sf::RenderTexture m_texture;
+	FeRenderTexture m_texture;
 	bool m_clear;
 };
 
-class FeImage : public sf::Drawable, public FeBasePresentable
+class FeImage : public FeDrawable, public FeBasePresentable
 {
 protected:
 	FeBaseTextureContainer *m_tex;
 	FeSprite m_sprite;
-	sf::Vector2f m_pos;
-	sf::Vector2f m_size;
-	sf::Vector2f m_origin;
+	FeVector2f m_pos;
+	FeVector2f m_size;
+	FeVector2f m_origin;
 	FeBlend::Mode m_blend_mode;
 	bool m_preserve_aspect_ratio;
 
 	void scale();
 
 	// Override from base class:
-	void draw(sf::RenderTarget& target, sf::RenderStates states) const;
+	void draw(FeRenderTarget& target, FeRenderStates states) const override;
 
 public:
 	FeImage( FePresentableParent &p, FeBaseTextureContainer *,
@@ -273,25 +273,25 @@ public:
 	FeImage( FeImage * ); // clone the given image (texture is not copied)
 	~FeImage();
 
-	const sf::Texture *get_texture();
+	const FeTexture *get_texture();
 
-	const sf::Vector2f &getSize() const;
-	void setSize( const sf::Vector2f &s );
-	void setSize( int w, int h ) { setSize( sf::Vector2f( w, h ) ); };
-	const sf::Vector2f &getPosition() const;
-	void setPosition( const sf::Vector2f & );
-	void setPosition( int x, int y ) { setPosition( sf::Vector2f( x, y ));};
+	const FeVector2f &getSize() const;
+	void setSize( const FeVector2f &s );
+	void setSize( int w, int h ) { setSize( FeVector2f( static_cast<float>(w), static_cast<float>(h) ) ); };
+	const FeVector2f &getPosition() const;
+	void setPosition( const FeVector2f & );
+	void setPosition( int x, int y ) { setPosition( FeVector2f( static_cast<float>(x), static_cast<float>(y) ));};
 	float getRotation() const;
 	void setRotation( float );
-	const sf::Color &getColor() const;
-	void setColor( const sf::Color & );
+	const FeColor &getColor() const;
+	void setColor( const FeColor & );
 	int getIndexOffset() const;
 	void setIndexOffset(int);
 	int getFilterOffset() const;
 	void setFilterOffset(int);
-	const sf::Vector2u getTextureSize() const;
-	const sf::IntRect &getTextureRect() const;
-	void setTextureRect( const sf::IntRect &);
+	const FeVector2u getTextureSize() const;
+	const FeIntRect &getTextureRect() const;
+	void setTextureRect( const FeIntRect &);
 	int getVideoFlags() const;
 	void setVideoFlags( int f );
 	bool getVideoPlaying() const;
@@ -310,7 +310,7 @@ public:
 
 	// Overrides from base class:
 	//
-	const sf::Drawable &drawable() const { return (const sf::Drawable &)*this; };
+	const FeDrawable &drawable() const { return (const FeDrawable &)*this; };
 
 	bool get_visible() const;
 

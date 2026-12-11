@@ -69,12 +69,12 @@ float FeBasePresentable::get_y() const
 
 void FeBasePresentable::set_x( float x )
 {
-	setPosition( sf::Vector2f( x, get_y() ));
+	setPosition( FeVector2f( x, get_y() ));
 }
 
 void FeBasePresentable::set_y( float y )
 {
-	setPosition( sf::Vector2f( get_x(), y ));
+	setPosition( FeVector2f( get_x(), y ));
 }
 
 float FeBasePresentable::get_width() const
@@ -89,23 +89,23 @@ float FeBasePresentable::get_height() const
 
 void FeBasePresentable::set_width( float w )
 {
-	setSize( sf::Vector2f( w, get_height() ));
+	setSize( FeVector2f( w, get_height() ));
 }
 
 void FeBasePresentable::set_height( float h )
 {
-	setSize( sf::Vector2f( get_width(), h ) );
+	setSize( FeVector2f( get_width(), h ) );
 }
 
 void FeBasePresentable::set_pos(float x, float y)
 {
-	setPosition( sf::Vector2f( x, y ) );
+	setPosition( FeVector2f( x, y ) );
 }
 
 void FeBasePresentable::set_pos(float x, float y, float w, float h)
 {
-	setPosition( sf::Vector2f( x, y ) );
-	setSize( sf::Vector2f( w, h ) );
+	setPosition( FeVector2f( x, y ) );
+	setSize( FeVector2f( w, h ) );
 }
 
 int FeBasePresentable::get_r() const
@@ -130,35 +130,35 @@ int FeBasePresentable::get_a() const
 
 void FeBasePresentable::set_r(int r)
 {
-	sf::Color c=getColor();
+	FeColor c=getColor();
 	c.r=r;
 	setColor(c);
 }
 
 void FeBasePresentable::set_g(int g)
 {
-	sf::Color c=getColor();
+	FeColor c=getColor();
 	c.g=g;
 	setColor(c);
 }
 
 void FeBasePresentable::set_b(int b)
 {
-	sf::Color c=getColor();
+	FeColor c=getColor();
 	c.b=b;
 	setColor(c);
 }
 
 void FeBasePresentable::set_a(int a)
 {
-	sf::Color c=getColor();
+	FeColor c=getColor();
 	c.a=a;
 	setColor(c);
 }
 
 void FeBasePresentable::set_rgb(int r, int g, int b)
 {
-	sf::Color c=getColor();
+	FeColor c=getColor();
 	c.r=r;
 	c.g=g;
 	c.b=b;

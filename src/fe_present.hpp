@@ -29,6 +29,7 @@
 #include "fe_sound.hpp"
 #include "fe_shader.hpp"
 #include "fe_window.hpp"
+#include "fe_time.hpp"
 
 class FeImage;
 class FeBaseTextureContainer;
@@ -99,14 +100,14 @@ public:
 	int get_height();
 	int get_num();
 
-	sf::Transform transform;
-	sf::Vector2i size;
+	FeTransform transform;
+	FeVector2i size;
 	int num;
 };
 
 
 class FePresent
-	: public sf::Drawable
+	: public FeDrawable
 {
 	friend class FePresentableParent;
 	friend class FeVM;
@@ -126,12 +127,12 @@ protected:
 	FeFontContainer &m_defaultFont;
 	std::string m_layoutFontName;
 
-	sf::Clock m_layoutTimer;
-	sf::Time m_lastInput;
+	FeClock m_layoutTimer;
+	FeTime m_lastInput;
 
 	FeSettings::RotationState m_baseRotation;
 	FeSettings::RotationState m_toggleRotation;
-	sf::Transform m_transform;
+	FeTransform m_transform;
 
 	std::vector<FeBaseTextureContainer *> m_texturePool;
 	std::vector<FeSound *> m_sounds;
@@ -145,8 +146,8 @@ protected:
 	bool m_custom_overlay;
 
 	FeListBox *m_listBox; // we only keep this ptr so we can get page sizes
-	sf::Vector2i m_layoutSize;
-	sf::Vector2f m_layoutScale;
+	FeVector2i m_layoutSize;
+	FeVector2f m_layoutScale;
 
 	FeShader *m_emptyShader;
 
@@ -164,7 +165,7 @@ protected:
 
 	// Overrides from base classes:
 	//
-	void draw(sf::RenderTarget& target, sf::RenderStates states) const;
+	void draw(FeRenderTarget& target, FeRenderStates states) const override;
 
 	FeImage *add_image(bool a, const std::string &n, int x, int y, int w, int h, FePresentableParent &p);
 	FeImage *add_clone(FeImage *, FePresentableParent &p);
@@ -235,7 +236,7 @@ public:
 	int get_page_size() const;
 	void set_page_size( int );
 
-	const sf::Transform &get_transform() const;
+	const FeTransform &get_transform() const;
 	const sf::Font *get_font() const; // get the current font (used by overlay)
 	const sf::Font *get_default_font() const; // get the default font (used by config overlay)
 
@@ -246,7 +247,7 @@ public:
 	const FeFontContainer *get_pooled_font( const std::vector < std::string > &l );
 	const FeFontContainer *get_pooled_font( const std::string &n );
 
-	const sf::Vector2i &get_layout_size() const { return m_layoutSize; }
+	const FeVector2i &get_layout_size() const { return m_layoutSize; }
 	FeShader *get_empty_shader();
 
 	// Returns true if a script has set custom overlay controls.

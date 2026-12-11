@@ -56,15 +56,13 @@
 // Headers
 ////////////////////////////////////////////////////////////
 #include "sprite.hpp"
-#include <SFML/Graphics/Texture.hpp>
-#include <SFML/Graphics/RenderTarget.hpp>
 #include <cstdlib>
 
 
 ////////////////////////////////////////////////////////////
 FeSprite::FeSprite() :
-m_vertices( sf::TrianglesStrip, 4 ),
-m_texture    (NULL),
+m_vertices( 4 ),
+m_texture    (nullptr),
 m_textureRect(),
 m_pinch( 0.f, 0.f ),
 m_skew( 0.f, 0.f )
@@ -73,9 +71,9 @@ m_skew( 0.f, 0.f )
 
 
 ////////////////////////////////////////////////////////////
-FeSprite::FeSprite(const sf::Texture& texture) :
-m_vertices( sf::TrianglesStrip, 4 ),
-m_texture    (NULL),
+FeSprite::FeSprite(const FeTexture& texture) :
+m_vertices( 4 ),
+m_texture    (nullptr),
 m_textureRect(),
 m_pinch( 0.f, 0.f ),
 m_skew( 0.f, 0.f )
@@ -85,9 +83,9 @@ m_skew( 0.f, 0.f )
 
 
 ////////////////////////////////////////////////////////////
-FeSprite::FeSprite(const sf::Texture& texture, const sf::IntRect& rectangle) :
-m_vertices( sf::TrianglesStrip, 4 ),
-m_texture    (NULL),
+FeSprite::FeSprite(const FeTexture& texture, const FeIntRect& rectangle) :
+m_vertices( 4 ),
+m_texture    (nullptr),
 m_textureRect(),
 m_pinch( 0.f, 0.f ),
 m_skew( 0.f, 0.f )
@@ -98,11 +96,11 @@ m_skew( 0.f, 0.f )
 
 
 ////////////////////////////////////////////////////////////
-void FeSprite::setTexture(const sf::Texture& texture, bool resetRect)
+void FeSprite::setTexture(const FeTexture& texture, bool resetRect)
 {
     // Recompute the texture area if requested, or if there was no valid texture & rect before
-    if (resetRect || (!m_texture && (m_textureRect == sf::IntRect())))
-        setTextureRect(sf::IntRect(0, 0, texture.getSize().x, texture.getSize().y));
+    if (resetRect || (!m_texture && (m_textureRect == FeIntRect())))
+        setTextureRect(FeIntRect(0, 0, static_cast<int>(texture.getSize().x), static_cast<int>(texture.getSize().y)));
 
     // Assign the new texture
     m_texture = &texture;
@@ -110,7 +108,7 @@ void FeSprite::setTexture(const sf::Texture& texture, bool resetRect)
 
 
 ////////////////////////////////////////////////////////////
-void FeSprite::setTextureRect(const sf::IntRect& rectangle)
+void FeSprite::setTextureRect(const FeIntRect& rectangle)
 {
     if (rectangle != m_textureRect)
     {
@@ -121,59 +119,59 @@ void FeSprite::setTextureRect(const sf::IntRect& rectangle)
 
 
 ////////////////////////////////////////////////////////////
-void FeSprite::setColor(const sf::Color& color)
+void FeSprite::setColor(const FeColor& color)
 {
     // Update the vertices' color
-    for ( unsigned int i=0; i < m_vertices.getVertexCount(); i++ )
+    for ( size_t i=0; i < m_vertices.size(); i++ )
 		m_vertices[i].color = color;
 }
 
 
 ////////////////////////////////////////////////////////////
-const sf::Texture* FeSprite::getTexture() const
+const FeTexture* FeSprite::getTexture() const
 {
     return m_texture;
 }
 
 
 ////////////////////////////////////////////////////////////
-const sf::IntRect& FeSprite::getTextureRect() const
+const FeIntRect& FeSprite::getTextureRect() const
 {
     return m_textureRect;
 }
 
 
 ////////////////////////////////////////////////////////////
-const sf::Color& FeSprite::getColor() const
+const FeColor& FeSprite::getColor() const
 {
     return m_vertices[0].color;
 }
 
 
 ////////////////////////////////////////////////////////////
-sf::FloatRect FeSprite::getLocalBounds() const
+FeFloatRect FeSprite::getLocalBounds() const
 {
     float width = static_cast<float>(std::abs(m_textureRect.width));
     float height = static_cast<float>(std::abs(m_textureRect.height));
 
-    return sf::FloatRect(0.f, 0.f, width, height);
+    return FeFloatRect(0.f, 0.f, width, height);
 }
 
 
 ////////////////////////////////////////////////////////////
-sf::FloatRect FeSprite::getGlobalBounds() const
+FeFloatRect FeSprite::getGlobalBounds() const
 {
 	return getTransform().transformRect(getLocalBounds());
 }
 
 ////////////////////////////////////////////////////////////
-void FeSprite::draw(sf::RenderTarget& target, sf::RenderStates states) const
+void FeSprite::draw(FeRenderTarget& target, FeRenderStates states) const
 {
 	if (m_texture)
 	{
 		states.transform *= getTransform();
 		states.texture = m_texture;
-		target.draw( m_vertices, states );
+		target.draw( m_vertices.data(), m_vertices.size(), FePrimitiveType::TriangleStrip, states );
 	}
 }
 
@@ -233,16 +231,16 @@ void FeSprite::setPinchY( float y )
 	}
 }
 
-void FeSprite::setScale( const sf::Vector2f &s )
+void FeSprite::setScale( const FeVector2f &s )
 {
-	sf::Transformable::setScale( s );
+	FeTransformable::setScale( s );
 	updateGeometry();
 }
 
 ////////////////////////////////////////////////////////////
 void FeSprite::updateGeometry()
 {
-	sf::FloatRect bounds = getLocalBounds();
+	FeFloatRect bounds = getLocalBounds();
 
 	//
 	// Compute some values that we will use for applying the
@@ -252,16 +250,16 @@ void FeSprite::updateGeometry()
 	float right  = left + m_textureRect.width;
 	float top    = static_cast<float>(m_textureRect.top);
 	float bottom = top + m_textureRect.height;
-	sf::Color vert_colour = m_vertices[0].color;
+	FeColor vert_colour = m_vertices[0].color;
 
-	sf::Vector2f scale = getScale();
-	sf::Vector2f sskew = m_skew;
+	FeVector2f scale = getScale();
+	FeVector2f sskew = m_skew;
 	sskew.x /= scale.x;
 	sskew.y /= scale.y;
 
 	if (( m_pinch.x != 0.f ) || ( m_pinch.y != 0.f ))
 	{
-		sf::Vector2f spinch = m_pinch;
+		FeVector2f spinch = m_pinch;
 		spinch.x /= scale.x;
 		spinch.y /= scale.y;
 
@@ -284,29 +282,28 @@ void FeSprite::updateGeometry()
 		float bpxs = bws - (float)spinch.x * 2 / SLICES;
 
 		m_vertices.resize( SLICES + 3 );
-		m_vertices.setPrimitiveType( sf::TrianglesStrip );
 
 		//
 		// First do the vertex coordinates
 		//
-		m_vertices[0].position = sf::Vector2f(0, 0 );
-		m_vertices[1].position = sf::Vector2f(sskew.x + spinch.x, bounds.height );
+		m_vertices[0].position = FeVector2f(0, 0 );
+		m_vertices[1].position = FeVector2f(sskew.x + spinch.x, bounds.height );
 
 		for ( int i=1; i<SLICES; i++ )
 		{
 			if ( i%2 )
 			{
-				m_vertices[1 + i].position = sf::Vector2f(
+				m_vertices[1 + i].position = FeVector2f(
 						bws * i, (pys + sys) * i );
 			}
 			else
 			{
-				m_vertices[1 + i].position = sf::Vector2f(
+				m_vertices[1 + i].position = FeVector2f(
 						sskew.x + spinch.x + bpxs * i, bounds.height - ( pys - sys ) * i );
 			}
 		}
-		m_vertices[SLICES + 1].position = sf::Vector2f( bounds.width, spinch.y + sskew.y );
-		m_vertices[SLICES + 2].position = sf::Vector2f(
+		m_vertices[SLICES + 1].position = FeVector2f( bounds.width, spinch.y + sskew.y );
+		m_vertices[SLICES + 2].position = FeVector2f(
 						sskew.x + bounds.width - spinch.x, bounds.height - spinch.y + sskew.y );
 
 		//
@@ -314,16 +311,16 @@ void FeSprite::updateGeometry()
 		//
 		float tws = (float)m_textureRect.width / SLICES;
 
-		m_vertices[0].texCoords = sf::Vector2f(left, top );
-		m_vertices[1].texCoords = sf::Vector2f(left, bottom );
+		m_vertices[0].texCoords = FeVector2f(left, top );
+		m_vertices[1].texCoords = FeVector2f(left, bottom );
 
 		for ( int i=1; i<SLICES; i++ )
-			m_vertices[1 + i].texCoords = sf::Vector2f(
+			m_vertices[1 + i].texCoords = FeVector2f(
 						left + tws * i,
 						( i % 2 ) ? top : bottom );
 
-		m_vertices[SLICES + 1].texCoords = sf::Vector2f(right, top );
-		m_vertices[SLICES + 2].texCoords = sf::Vector2f(right, bottom );
+		m_vertices[SLICES + 1].texCoords = FeVector2f(right, top );
+		m_vertices[SLICES + 2].texCoords = FeVector2f(right, bottom );
 	}
 	else
 	{
@@ -331,23 +328,22 @@ void FeSprite::updateGeometry()
 		// If we aren't pinching the image, then we draw it on two triangles.
 		//
 		m_vertices.resize( 4 );
-		m_vertices.setPrimitiveType( sf::TrianglesStrip );
 
-		m_vertices[0].position = sf::Vector2f(0, 0);
-		m_vertices[1].position = sf::Vector2f(sskew.x, bounds.height);
-		m_vertices[2].position = sf::Vector2f(bounds.width, sskew.y );
-		m_vertices[3].position = sf::Vector2f(bounds.width + sskew.x, bounds.height + sskew.y);
+		m_vertices[0].position = FeVector2f(0, 0);
+		m_vertices[1].position = FeVector2f(sskew.x, bounds.height);
+		m_vertices[2].position = FeVector2f(bounds.width, sskew.y );
+		m_vertices[3].position = FeVector2f(bounds.width + sskew.x, bounds.height + sskew.y);
 
-		m_vertices[0].texCoords = sf::Vector2f(left, top);
-		m_vertices[1].texCoords = sf::Vector2f(left, bottom);
-		m_vertices[2].texCoords = sf::Vector2f(right, top);
-		m_vertices[3].texCoords = sf::Vector2f(right, bottom);
+		m_vertices[0].texCoords = FeVector2f(left, top);
+		m_vertices[1].texCoords = FeVector2f(left, bottom);
+		m_vertices[2].texCoords = FeVector2f(right, top);
+		m_vertices[3].texCoords = FeVector2f(right, bottom);
 	}
 
 	//
 	// Finally, update the vertex colour
 	//
-	for ( unsigned int i=0; i< m_vertices.getVertexCount(); i++ )
+	for ( size_t i=0; i < m_vertices.size(); i++ )
 		m_vertices[i].color = vert_colour;
 
 }

@@ -58,22 +58,15 @@
 ////////////////////////////////////////////////////////////
 // Headers
 ////////////////////////////////////////////////////////////
-#include <SFML/Graphics/Drawable.hpp>
-#include <SFML/Graphics/Transformable.hpp>
-#include <SFML/Graphics/VertexArray.hpp>
-#include <SFML/Graphics/Rect.hpp>
-
-namespace sf
-{
-	class Texture;
-};
+#include "fe_graphics.hpp"
+#include <vector>
 
 ////////////////////////////////////////////////////////////
 /// \brief Drawable representation of a texture, with its
 ///        own transformations, color, etc.
 ///
 ////////////////////////////////////////////////////////////
-class FeSprite : public sf::Drawable, private sf::Transformable
+class FeSprite : public FeDrawable, private FeTransformable
 {
 public :
 
@@ -93,7 +86,7 @@ public :
     /// \see setTexture
     ///
     ////////////////////////////////////////////////////////////
-    explicit FeSprite(const sf::Texture& texture);
+    explicit FeSprite(const FeTexture& texture);
 
     ////////////////////////////////////////////////////////////
     /// \brief Construct the sprite from a sub-rectangle of a source texture
@@ -104,7 +97,7 @@ public :
     /// \see setTexture, setTextureRect
     ///
     ////////////////////////////////////////////////////////////
-    FeSprite(const sf::Texture& texture, const sf::IntRect& rectangle);
+    FeSprite(const FeTexture& texture, const FeIntRect& rectangle);
 
     ////////////////////////////////////////////////////////////
     /// \brief Change the source texture of the sprite
@@ -125,7 +118,7 @@ public :
     /// \see getTexture, setTextureRect
     ///
     ////////////////////////////////////////////////////////////
-    void setTexture(const sf::Texture& texture, bool resetRect = false);
+    void setTexture(const FeTexture& texture, bool resetRect = false);
 
     ////////////////////////////////////////////////////////////
     /// \brief Set the sub-rectangle of the texture that the sprite will display
@@ -139,7 +132,7 @@ public :
     /// \see getTextureRect, setTexture
     ///
     ////////////////////////////////////////////////////////////
-    void setTextureRect(const sf::IntRect& rectangle);
+    void setTextureRect(const FeIntRect& rectangle);
 
     ////////////////////////////////////////////////////////////
     /// \brief Set the global color of the sprite
@@ -154,7 +147,7 @@ public :
     /// \see getColor
     ///
     ////////////////////////////////////////////////////////////
-    void setColor(const sf::Color& color);
+    void setColor(const FeColor& color);
 
     ////////////////////////////////////////////////////////////
     /// \brief Get the source texture of the sprite
@@ -168,7 +161,7 @@ public :
     /// \see setTexture
     ///
     ////////////////////////////////////////////////////////////
-    const sf::Texture* getTexture() const;
+    const FeTexture* getTexture() const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Get the sub-rectangle of the texture displayed by the sprite
@@ -178,7 +171,7 @@ public :
     /// \see setTextureRect
     ///
     ////////////////////////////////////////////////////////////
-    const sf::IntRect& getTextureRect() const;
+    const FeIntRect& getTextureRect() const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Get the global color of the sprite
@@ -188,7 +181,7 @@ public :
     /// \see setColor
     ///
     ////////////////////////////////////////////////////////////
-    const sf::Color& getColor() const;
+    const FeColor& getColor() const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Get the local bounding rectangle of the entity
@@ -202,7 +195,7 @@ public :
     /// \return Local bounding rectangle of the entity
     ///
     ////////////////////////////////////////////////////////////
-    sf::FloatRect getLocalBounds() const;
+    FeFloatRect getLocalBounds() const;
 
     ////////////////////////////////////////////////////////////
     /// \brief Get the global bounding rectangle of the entity
@@ -216,7 +209,7 @@ public :
     /// \return Global bounding rectangle of the entity
     ///
     ////////////////////////////////////////////////////////////
-    sf::FloatRect getGlobalBounds() const;
+    FeFloatRect getGlobalBounds() const;
 
 	float getSkewX() const;
 	float getSkewY() const;
@@ -227,12 +220,12 @@ public :
 	void setSkewY( float y );
 	void setPinchX( float x );
 	void setPinchY( float y );
-	void setScale( const sf::Vector2f &s );
+	void setScale( const FeVector2f &s );
 
-	using sf::Transformable::getRotation;
-	using sf::Transformable::setRotation;
-	using sf::Transformable::setPosition;
-	using sf::Transformable::setOrigin;
+	using FeTransformable::getRotation;
+	using FeTransformable::setRotation;
+	using FeTransformable::setPosition;
+	using FeTransformable::setOrigin;
 
 private :
 
@@ -243,7 +236,7 @@ private :
     /// \param states Current render states
     ///
     ////////////////////////////////////////////////////////////
-    virtual void draw(sf::RenderTarget& target, sf::RenderStates states) const;
+    void draw(FeRenderTarget& target, FeRenderStates states) const override;
 
     ////////////////////////////////////////////////////////////
     /// \brief Update the vertices' geometry and texture coordinates
@@ -254,11 +247,11 @@ private :
     ////////////////////////////////////////////////////////////
     // Member data
     ////////////////////////////////////////////////////////////
-	sf::VertexArray m_vertices;
-	const sf::Texture* m_texture;     ///< Texture of the sprite
-	sf::IntRect        m_textureRect; ///< Rectangle defining the area of the source texture to display
-	sf::Vector2f m_pinch;
-	sf::Vector2f m_skew;
+	std::vector<FeVertex> m_vertices;
+	const FeTexture* m_texture;     ///< Texture of the sprite
+	FeIntRect        m_textureRect; ///< Rectangle defining the area of the source texture to display
+	FeVector2f m_pinch;
+	FeVector2f m_skew;
 };
 
 
