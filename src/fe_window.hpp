@@ -23,8 +23,10 @@
 #ifndef FE_WINDOW_HPP
 #define FE_WINDOW_HPP
 
+#include <memory>
 #include <vector>
 #include "fe_event.hpp"
+#include "fe_graphics.hpp"
 #include "fe_math.hpp"
 
 struct SDL_Window;
@@ -54,6 +56,7 @@ private:
 	bool m_sdl_initialized;
 	FeVector2i m_rel_mouse_pos;
 	std::vector<FeEvent> m_pending_events;
+	std::unique_ptr<FeRenderTarget> m_render_target;
 
 	void pump_sdl_events();
 
@@ -74,6 +77,7 @@ public:
 	bool isOpen();
 
 	void clear();
+	void draw( const FeDrawable &drawable, const FeRenderStates &states = FeRenderStates::Default );
 	bool pollEvent( FeEvent &e );
 
 	FeVector2u getSize() const;

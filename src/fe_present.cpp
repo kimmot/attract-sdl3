@@ -79,7 +79,7 @@ void FeFontContainer::set_font( const std::string &p, const std::string &n )
 	}
 }
 
-const sf::Font &FeFontContainer::get_font() const
+const FeFont &FeFontContainer::get_font() const
 {
 	if ( m_needs_reload && m_stream )
 	{
@@ -92,7 +92,7 @@ const sf::Font &FeFontContainer::get_font() const
 
 void FeFontContainer::clear_font()
 {
-	m_font = sf::Font();
+	m_font = FeFont();
 	m_needs_reload = true;
 }
 
@@ -1243,13 +1243,13 @@ const FeTransform &FePresent::get_transform() const
 	return m_transform;
 }
 
-const sf::Font *FePresent::get_font() const
+const FeFont *FePresent::get_font() const
 {
 	ASSERT( m_currentFont );
 	return &(m_currentFont->get_font());
 }
 
-const sf::Font *FePresent::get_default_font() const
+const FeFont *FePresent::get_default_font() const
 {
 	return &(m_defaultFont.get_font());
 }

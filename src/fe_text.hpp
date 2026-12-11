@@ -23,7 +23,7 @@
 #ifndef FE_TEXT_HPP
 #define FE_TEXT_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_graphics.hpp"
 #include "fe_presentable.hpp"
 #include "tp.hpp"
 
@@ -32,23 +32,23 @@ class FeSettings;
 //
 // Text (w/ background) to display info on screen
 //
-class FeText : public FeBasePresentable, public sf::Drawable
+class FeText : public FeBasePresentable, public FeDrawable
 {
 public:
 	FeText( FePresentableParent &p,
 		const std::string &str, int x, int y, int w, int h );
 
-	void setFont( const sf::Font & );
-	const sf::Vector2f &getPosition() const;
-	void setPosition( const sf::Vector2f & );
-	void setPosition( int x, int y ) {return setPosition(sf::Vector2f(x,y));};
-	const sf::Vector2f &getSize() const;
-	void setSize( const sf::Vector2f & );
-	void setSize( int w, int h ) {return setSize(sf::Vector2f(w,h));};
+	void setFont( const FeFont & );
+	const FeVector2f &getPosition() const;
+	void setPosition( const FeVector2f & );
+	void setPosition( int x, int y ) {return setPosition(FeVector2f(x,y));};
+	const FeVector2f &getSize() const;
+	void setSize( const FeVector2f & );
+	void setSize( int w, int h ) {return setSize(FeVector2f(w,h));};
 	float getRotation() const;
 	void setRotation( float );
-	const sf::Color &getColor() const;
-	void setColor( const sf::Color & );
+	const FeColor &getColor() const;
+	void setColor( const FeColor & );
 
 	// Overrides from base class:
 	//
@@ -56,7 +56,7 @@ public:
 	void on_new_selection( FeSettings * );
 	void set_scale_factor( float, float );
 
-	const sf::Drawable &drawable() const { return (const sf::Drawable &)*this; };
+	const FeDrawable &drawable() const { return (const FeDrawable &)*this; };
 
 	int getIndexOffset() const;
 	void setIndexOffset( int );
@@ -104,7 +104,7 @@ public:
 	void set_font(const char *f);
 
 protected:
-	void draw( sf::RenderTarget &target, sf::RenderStates states ) const;
+	void draw( FeRenderTarget &target, FeRenderStates states ) const override;
 
 private:
 	FeText( const FeText & );
@@ -116,8 +116,8 @@ private:
 	int m_index_offset;
 	int m_filter_offset;
 	int m_user_charsize;	 	// -1 if no charsize specified
-	sf::Vector2f m_size;		// unscaled size
-	sf::Vector2f m_position;	// unscaled position
+	FeVector2f m_size;		// unscaled size
+	FeVector2f m_position;	// unscaled position
 	float m_scale_factor;
 };
 

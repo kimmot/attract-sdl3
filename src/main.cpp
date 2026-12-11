@@ -30,9 +30,12 @@
 #include "fe_window.hpp"
 #include "fe_vm.hpp"
 #include "fe_blend.hpp"
+#include "fe_gl.hpp"
+#include "fe_graphics.hpp"
 #include <iostream>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include "nowide/args.hpp"
 
 #ifdef USE_LIBCURL
@@ -43,11 +46,11 @@
 #include <Audio/AudioDevice.hpp>
 #endif
 
-#ifdef SFML_SYSTEM_ANDROID
+#ifdef __ANDROID__
 #include "fe_util_android.hpp"
 #endif
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 #include <windows.h>
 #include "nvapi.hpp"
 
@@ -86,7 +89,7 @@ int main(int argc, char *argv[])
 	//
 	// Setup logging
 	//
-#if defined(SFML_SYSTEM_WINDOWS) && !defined(WINDOWS_CONSOLE)
+#if defined(_WIN32) && !defined(WINDOWS_CONSOLE)
 	if ( log_file.empty() ) // on windows non-console version, write log to "last_run.log" by default
 	{
 		log_file = feSettings.get_config_dir();
@@ -110,7 +113,7 @@ int main(int argc, char *argv[])
 	fe_print_version();
 	FeLog() << std::endl;
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	// Detect an nvidia card and if it's found create an nvidia profile
 	// for Attract Mode with optimizations
 	if ( nvapi_init() > 0 )
@@ -169,7 +172,7 @@ int main(int argc, char *argv[])
 
 	if ( feSettings.get_info( FeSettings::Language ).empty() )
 	{
-#ifdef SFML_SYSTEM_ANDROID
+#ifdef __ANDROID__
 		android_copy_assets();
 #endif
 		// If our language isn't set at this point, we want to prompt the user for the language
@@ -198,10 +201,10 @@ int main(int argc, char *argv[])
 	// variables used to track movement when a key is held down
 	FeInputMap::Command move_state( FeInputMap::LAST_COMMAND ); // command mapped to the move
 	FeInputMap::Command move_triggered( FeInputMap::LAST_COMMAND ); // "repeatable" command triggered on move (if any)
-	sf::Clock move_timer;
-	sf::Event move_event;
+	FeClock move_timer;
+	FeEvent move_event;
 	int move_last_triggered( 0 );
-	sf::Vector2i last_mouse_pos;
+	FeVector2i last_mouse_pos;
 
 	// go straight into config mode if there are no lists configured for
 	// display
@@ -356,7 +359,7 @@ int main(int argc, char *argv[])
 			redraw=true;
 		}
 
-		sf::Event ev;
+		FeEvent ev;
 		bool from_ui;
 		while ( feVM.poll_command( c, ev, from_ui ) )
 		{
@@ -365,26 +368,26 @@ int main(int argc, char *argv[])
 			//
 			switch ( ev.type )
 			{
-				case sf::Event::Closed:
+				case FeEvent::Closed:
 					exit_selected = true;
 					break;
 
-				case sf::Event::MouseMoved:
+				case FeEvent::MouseMoved:
 					if ( (( ev.mouseMove.x != last_mouse_pos.x ) || ( ev.mouseMove.y != last_mouse_pos.y ))
 						&& ( feSettings.test_mouse_reset( ev.mouseMove.x, ev.mouseMove.y )) )
 					{
 						// We reset the mouse if we are capturing it and it has moved
 						// outside of its bounding box
 						//
-						last_mouse_pos = sf::Vector2i( ev.mouseMove.x, ev.mouseMove.y );
-						sf::Vector2u s = window.get_win().getSize();
-						sf::Mouse::setPosition( sf::Vector2i( s.x / 2, s.y / 2 ), window.get_win() );
+						last_mouse_pos = FeVector2i( ev.mouseMove.x, ev.mouseMove.y );
+						FeVector2u s = window.getSize();
+						window.setMousePosition( FeVector2i( s.x / 2, s.y / 2 ) );
 					}
 					break;
 
-				case sf::Event::KeyReleased:
-				case sf::Event::MouseButtonReleased:
-				case sf::Event::JoystickButtonReleased:
+				case FeEvent::KeyReleased:
+				case FeEvent::MouseButtonReleased:
+				case FeEvent::JoystickButtonReleased:
 					//
 					// We always want to reset the screen saver on these events,
 					// even if they aren't mapped otherwise (mapped events cause
@@ -395,13 +398,13 @@ int main(int argc, char *argv[])
 						redraw = true;
 					break;
 
-				case sf::Event::GainedFocus:
-				case sf::Event::Resized:
+				case FeEvent::GainedFocus:
+				case FeEvent::Resized:
 					redraw = true;
 					break;
 
 
-				case sf::Event::JoystickMoved:
+				case FeEvent::JoystickMoved:
 					if ( c != FeInputMap::LAST_COMMAND )
 					{
 						// Only allow one mapped "Joystick Moved" input through at a time
@@ -414,12 +417,12 @@ int main(int argc, char *argv[])
 					}
 					break;
 
-				case sf::Event::JoystickConnected:
-				case sf::Event::JoystickDisconnected:
+				case FeEvent::JoystickConnected:
+				case FeEvent::JoystickDisconnected:
 					feSettings.on_joystick_connect();
 					break;
 
-				case sf::Event::Count:
+				case FeEvent::Count:
 				default:
 					break;
 			}
@@ -427,8 +430,8 @@ int main(int argc, char *argv[])
 			// Test if we need to keep the joystick axis guard up
 			//
 			if (( guard_joyid >= 0 )
-				&& ( std::abs( sf::Joystick::getAxisPosition(
-					guard_joyid, (sf::Joystick::Axis)guard_axis ))
+				&& ( std::abs( FeJoystick::getAxisPosition(
+					guard_joyid, guard_axis ))
 						< feSettings.get_joy_thresh() ))
 			{
 				guard_joyid = -1;
@@ -660,16 +663,22 @@ int main(int argc, char *argv[])
 						get_available_filename( feSettings.get_config_dir(),
 										"screen", ".png", filename );
 
-						sf::RenderWindow &w = window.get_win();
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ) )
-						sf::Texture texture;
-						texture.create( w.getSize().x, w.getSize().y );
-						texture.update( w );
-						sf::Image sshot_img = texture.copyToImage();
-#else
-						sf::Image sshot_img = w.capture();
-#endif
-						sshot_img.saveToFile( filename );
+						const FeVector2u px = window.getPixelSize();
+						if ( px.x > 0 && px.y > 0 )
+						{
+							const size_t rowBytes = static_cast<size_t>( px.x ) * 4;
+							std::vector<uint8_t> rgba( rowBytes * px.y );
+							std::vector<uint8_t> flipped( rowBytes * px.y );
+							glReadPixels( 0, 0, static_cast<GLsizei>( px.x ), static_cast<GLsizei>( px.y ),
+								GL_RGBA, GL_UNSIGNED_BYTE, rgba.data() );
+							for ( unsigned int y = 0; y < px.y; ++y )
+							{
+								std::memcpy( &flipped[static_cast<size_t>( y ) * rowBytes],
+									&rgba[static_cast<size_t>( px.y - 1 - y ) * rowBytes],
+									rowBytes );
+							}
+							FeTexture::savePixelsToPng( filename, flipped.data(), px.x, px.y );
+						}
 					}
 					break;
 
@@ -926,28 +935,28 @@ int main(int argc, char *argv[])
 
 			switch ( move_event.type )
 			{
-			case sf::Event::KeyPressed:
-				if ( sf::Keyboard::isKeyPressed( move_event.key.code ) )
+			case FeEvent::KeyPressed:
+				if ( FeKeyboard::isKeyPressed( move_event.key.code ) )
 					cont=true;
 				break;
 
-			case sf::Event::MouseButtonPressed:
-				if ( sf::Mouse::isButtonPressed( move_event.mouseButton.button ) )
+			case FeEvent::MouseButtonPressed:
+				if ( FeMouse::isButtonPressed( move_event.mouseButton.button ) )
 					cont=true;
 				break;
 
-			case sf::Event::JoystickButtonPressed:
-				if ( sf::Joystick::isButtonPressed(
+			case FeEvent::JoystickButtonPressed:
+				if ( FeJoystick::isButtonPressed(
 						move_event.joystickButton.joystickId,
 						move_event.joystickButton.button ) )
 					cont=true;
 				break;
 
-			case sf::Event::JoystickMoved:
+			case FeEvent::JoystickMoved:
 				{
-					sf::Joystick::update();
+					FeJoystick::update();
 
-					float pos = sf::Joystick::getAxisPosition(
+					float pos = FeJoystick::getAxisPosition(
 							move_event.joystickMove.joystickId,
 							move_event.joystickMove.axis );
 					if ( std::abs( pos ) > feSettings.get_joy_thresh() )
@@ -1075,7 +1084,6 @@ int main(int argc, char *argv[])
 			}
 		}
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ) )
 		//
 		// Log any unexpected loss of window focus
 		//
@@ -1089,7 +1097,6 @@ int main(int argc, char *argv[])
 		}
 		else
 			has_focus = window.hasFocus();
-#endif
 
 		if ( feVM.on_tick() )
 			redraw=true;
@@ -1111,7 +1118,7 @@ int main(int argc, char *argv[])
 			redraw=false;
 		}
 		else
-			sf::sleep( sf::milliseconds( 15 ) );
+			fe_sleep( fe_milliseconds( 15 ) );
 
 		soundsys.tick();
 	}

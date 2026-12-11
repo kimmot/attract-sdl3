@@ -29,9 +29,9 @@
 
 FeListBox::FeListBox( FePresentableParent &p, int x, int y, int w, int h )
 	: FeBasePresentable( p ),
-	m_selColour( sf::Color::Yellow ),
-	m_selBg( sf::Color::Blue ),
-	m_selStyle( sf::Text::Regular ),
+	m_selColour( FeColor::Yellow ),
+	m_selBg( FeColor::Blue ),
+	m_selStyle( FeTextDrawable::Regular ),
 	m_rows( 11 ),
 	m_userCharSize( 0 ),
 	m_filter_offset( 0 ),
@@ -40,26 +40,26 @@ FeListBox::FeListBox( FePresentableParent &p, int x, int y, int w, int h )
 	m_scripted( true ),
 	m_custom_sel( -1 )
 {
-	m_base_text.setPosition( sf::Vector2f( x, y ) );
-	m_base_text.setSize( sf::Vector2f( w, h ) );
-	m_base_text.setColor( sf::Color::White );
-	m_base_text.setBgColor( sf::Color::Transparent );
+	m_base_text.setPosition( FeVector2f( x, y ) );
+	m_base_text.setSize( FeVector2f( w, h ) );
+	m_base_text.setColor( FeColor::White );
+	m_base_text.setBgColor( FeColor::Transparent );
 }
 
 FeListBox::FeListBox(
 		FePresentableParent &p,
-		const sf::Font *font,
-		const sf::Color &colour,
-		const sf::Color &bgcolour,
-		const sf::Color &selcolour,
-		const sf::Color &selbgcolour,
+		const FeFont *font,
+		const FeColor &colour,
+		const FeColor &bgcolour,
+		const FeColor &selcolour,
+		const FeColor &selbgcolour,
 		unsigned int charactersize,
 		int rows )
 	: FeBasePresentable( p ),
 	m_base_text( font, colour, bgcolour, charactersize, FeTextPrimative::Centre ),
 	m_selColour( selcolour ),
 	m_selBg( selbgcolour ),
-	m_selStyle( sf::Text::Regular ),
+	m_selStyle( FeTextDrawable::Regular ),
 	m_rows( rows ),
 	m_userCharSize( charactersize ),
 	m_filter_offset( 0 ),
@@ -70,17 +70,17 @@ FeListBox::FeListBox(
 {
 }
 
-void FeListBox::setFont( const sf::Font &f )
+void FeListBox::setFont( const FeFont &f )
 {
 	m_base_text.setFont( f );
 }
 
-const sf::Vector2f &FeListBox::getPosition() const
+const FeVector2f &FeListBox::getPosition() const
 {
 	return m_base_text.getPosition();
 }
 
-void FeListBox::setPosition( const sf::Vector2f &p )
+void FeListBox::setPosition( const FeVector2f &p )
 {
 	m_base_text.setPosition( p );
 
@@ -88,12 +88,12 @@ void FeListBox::setPosition( const sf::Vector2f &p )
 		FePresent::script_do_update( this );
 }
 
-const sf::Vector2f &FeListBox::getSize() const
+const FeVector2f &FeListBox::getSize() const
 {
 	return m_base_text.getSize();
 }
 
-void FeListBox::setSize( const sf::Vector2f &s )
+void FeListBox::setSize( const FeVector2f &s )
 {
 	m_base_text.setSize( s );
 
@@ -106,15 +106,15 @@ float FeListBox::getRotation() const
 	return m_rotation;
 }
 
-const sf::Color &FeListBox::getColor() const
+const FeColor &FeListBox::getColor() const
 {
 	return m_base_text.getColor();
 }
 
 void FeListBox::init_dimensions()
 {
-	sf::Vector2f size = getSize();
-	sf::Vector2f pos = getPosition();
+	FeVector2f size = getSize();
+	FeVector2f pos = getPosition();
 
 	int actual_spacing = (int)size.y / m_rows;
 	int char_size = 8 * m_scale_factor;
@@ -126,7 +126,7 @@ void FeListBox::init_dimensions()
 	else if ( actual_spacing > 12 )
 		char_size = ( actual_spacing - 4 ) * m_scale_factor;
 
-	m_base_text.setTextScale( sf::Vector2f( 1.f / m_scale_factor, 1.f / m_scale_factor ) );
+	m_base_text.setTextScale( FeVector2f( 1.f / m_scale_factor, 1.f / m_scale_factor ) );
 	m_base_text.setCharacterSize( char_size );
 
 	m_texts.clear();
@@ -134,7 +134,7 @@ void FeListBox::init_dimensions()
 	if ( m_rows > 0 )
 		m_texts.reserve( m_rows );
 
-	sf::Transform rotater;
+	FeTransform rotater;
 	rotater.rotate( m_rotation, pos.x, pos.y );
 
 	for ( int i=0; i< m_rows; i++ )
@@ -155,7 +155,7 @@ void FeListBox::init_dimensions()
 	}
 }
 
-void FeListBox::setColor( const sf::Color &c )
+void FeListBox::setColor( const FeColor &c )
 {
 	if ( c == m_base_text.getColor() )
 		return;
@@ -172,7 +172,7 @@ void FeListBox::setColor( const sf::Color &c )
 		FePresent::script_flag_redraw();
 }
 
-void FeListBox::setSelColor( const sf::Color &c )
+void FeListBox::setSelColor( const FeColor &c )
 {
 	if ( c == m_selColour )
 		return;
@@ -189,7 +189,7 @@ void FeListBox::setSelColor( const sf::Color &c )
 		FePresent::script_flag_redraw();
 }
 
-void FeListBox::setSelBgColor( const sf::Color &c )
+void FeListBox::setSelBgColor( const FeColor &c )
 {
 	if ( c == m_selBg )
 		return;
@@ -226,7 +226,7 @@ int FeListBox::getSelStyle()
 	return m_selStyle;
 }
 
-void FeListBox::setTextScale( const sf::Vector2f &scale )
+void FeListBox::setTextScale( const FeVector2f &scale )
 {
 	m_base_text.setTextScale( scale );
 
@@ -234,7 +234,7 @@ void FeListBox::setTextScale( const sf::Vector2f &scale )
 		m_texts[i].setTextScale( scale );
 }
 
-FeTextPrimative *FeListBox::setEditMode( bool e, sf::Color c )
+FeTextPrimative *FeListBox::setEditMode( bool e, FeColor c )
 {
 	if ( m_texts.size() > 0 )
 	{
@@ -388,12 +388,12 @@ void FeListBox::set_scale_factor( float scale_x, float scale_y )
 		m_scale_factor = 1.f;
 }
 
-void FeListBox::draw( sf::RenderTarget &target, sf::RenderStates states ) const
+void FeListBox::draw( FeRenderTarget &target, FeRenderStates states ) const
 {
 	FeShader *s = get_shader();
 	if ( s )
 	{
-		const sf::Shader *sh = s->get_shader();
+		const FeShaderProgram *sh = s->get_shader();
 		if ( sh )
 			states.shader = sh;
 	}
@@ -509,7 +509,7 @@ int FeListBox::get_margin()
 	return m_base_text.getMargin();
 }
 
-void FeListBox::setBgColor( const sf::Color &c )
+void FeListBox::setBgColor( const FeColor &c )
 {
 	if ( c == m_base_text.getBgColor() )
 		return;
@@ -527,35 +527,35 @@ void FeListBox::setBgColor( const sf::Color &c )
 
 void FeListBox::set_bgr(int r)
 {
-	sf::Color c=m_base_text.getBgColor();
+	FeColor c=m_base_text.getBgColor();
 	c.r=r;
 	setBgColor( c );
 }
 
 void FeListBox::set_bgg(int g)
 {
-	sf::Color c=m_base_text.getBgColor();
+	FeColor c=m_base_text.getBgColor();
 	c.g=g;
 	setBgColor( c );
 }
 
 void FeListBox::set_bgb(int b)
 {
-	sf::Color c=m_base_text.getBgColor();
+	FeColor c=m_base_text.getBgColor();
 	c.b=b;
 	setBgColor( c );
 }
 
 void FeListBox::set_bga(int a)
 {
-	sf::Color c=m_base_text.getBgColor();
+	FeColor c=m_base_text.getBgColor();
 	c.a=a;
 	setBgColor( c );
 }
 
 void FeListBox::set_bg_rgb(int r, int g, int b )
 {
-	sf::Color c=m_base_text.getBgColor();
+	FeColor c=m_base_text.getBgColor();
 	c.r=r;
 	c.g=g;
 	c.b=b;
@@ -645,35 +645,35 @@ int FeListBox::get_sela()
 
 void FeListBox::set_selr(int r)
 {
-	sf::Color c = m_selColour;
+	FeColor c = m_selColour;
 	c.r=r;
 	setSelColor( c );
 }
 
 void FeListBox::set_selg(int g)
 {
-	sf::Color c = m_selColour;
+	FeColor c = m_selColour;
 	c.g=g;
 	setSelColor( c );
 }
 
 void FeListBox::set_selb(int b)
 {
-	sf::Color c = m_selColour;
+	FeColor c = m_selColour;
 	c.b=b;
 	setSelColor( c );
 }
 
 void FeListBox::set_sela(int a)
 {
-	sf::Color c = m_selColour;
+	FeColor c = m_selColour;
 	c.a=a;
 	setSelColor( c );
 }
 
 void FeListBox::set_sel_rgb(int r, int g, int b )
 {
-	sf::Color c = m_selColour;
+	FeColor c = m_selColour;
 	c.r = r;
 	c.g = g;
 	c.b = b;
@@ -707,35 +707,35 @@ const char *FeListBox::get_font()
 
 void FeListBox::set_selbgr(int r)
 {
-	sf::Color c = m_selBg;
+	FeColor c = m_selBg;
 	c.r=r;
 	setSelBgColor( c );
 }
 
 void FeListBox::set_selbgg(int g)
 {
-	sf::Color c = m_selBg;
+	FeColor c = m_selBg;
 	c.g=g;
 	setSelBgColor( c );
 }
 
 void FeListBox::set_selbgb(int b)
 {
-	sf::Color c = m_selBg;
+	FeColor c = m_selBg;
 	c.b=b;
 	setSelBgColor( c );
 }
 
 void FeListBox::set_selbga(int a)
 {
-	sf::Color c = m_selBg;
+	FeColor c = m_selBg;
 	c.a=a;
 	setSelBgColor( c );
 }
 
 void FeListBox::set_selbg_rgb(int r, int g, int b )
 {
-	sf::Color c = m_selBg;
+	FeColor c = m_selBg;
 	c.r = r;
 	c.g = g;
 	c.b = b;
@@ -753,7 +753,7 @@ void FeListBox::set_font( const char *f )
 	if ( !fc )
 		return;
 
-	const sf::Font *font=&(fc->get_font());
+	const FeFont *font=&(fc->get_font());
 
 	if ( font )
 	{

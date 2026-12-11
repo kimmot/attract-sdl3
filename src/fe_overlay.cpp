@@ -24,9 +24,9 @@
 #include "fe_settings.hpp"
 #include "fe_config.hpp"
 #include "fe_util.hpp"
+#include "fe_utf.hpp"
 #include "fe_listbox.hpp"
 #include "fe_text.hpp"
-#include <SFML/Graphics.hpp>
 #include <iostream>
 #include <cmath>
 
@@ -145,23 +145,23 @@ class FeEventLoopCtx
 {
 public:
 	FeEventLoopCtx(
-		const std::vector<sf::Drawable *> &in_draw_list,
+		const std::vector<FeDrawable *> &in_draw_list,
 		int &in_sel, int in_default_sel, int in_max_sel );
 
-	const std::vector<sf::Drawable *> &draw_list; // [in] draw list
+	const std::vector<FeDrawable *> &draw_list; // [in] draw list
 	int &sel;				// [in,out] selection counter
 	int default_sel;	// [in] default selection
 	int max_sel;		// [in] maximum selection
 
 	int move_count;
-	sf::Event move_event;
-	sf::Clock move_timer;
+	FeEvent move_event;
+	FeClock move_timer;
 	FeInputMap::Command move_command;
 	FeInputMap::Command extra_exit;
 };
 
 FeEventLoopCtx::FeEventLoopCtx(
-			const std::vector<sf::Drawable *> &in_draw_list,
+			const std::vector<FeDrawable *> &in_draw_list,
 			int &in_sel, int in_default_sel, int in_max_sel )
 	: draw_list( in_draw_list ),
 	sel( in_sel ),
@@ -205,17 +205,17 @@ FeOverlay::FeOverlay( FeWindow &wnd,
 	: m_wnd( wnd ),
 	m_feSettings( fes ),
 	m_fePresent( fep ),
-	m_textColour( sf::Color::White ),
-	m_bgColour( sf::Color( 0, 0, 0, 220 ) ),
-	m_selColour( sf::Color::Yellow ),
-	m_selBgColour( sf::Color( 0, 0, 200, 220 ) ),
+	m_textColour( FeColor::White ),
+	m_bgColour( FeColor( 0, 0, 0, 220 ) ),
+	m_selColour( FeColor::Yellow ),
+	m_selBgColour( FeColor( 0, 0, 200, 220 ) ),
 	m_overlay_is_on( false )
 {
 }
 
 void FeOverlay::get_common(
-		sf::Vector2i &size,
-		sf::Vector2f &text_scale,
+		FeVector2i &size,
+		FeVector2f &text_scale,
 		int &char_size ) const
 {
 	size = m_fePresent.get_layout_size();
@@ -235,12 +235,12 @@ void FeOverlay::splash_message( const std::string &msg,
 				const std::string &rep,
 				const std::string &aux )
 {
-	sf::Vector2i size;
-	sf::Vector2f text_scale;
+	FeVector2i size;
+	FeVector2f text_scale;
 	int char_size;
 	get_common( size, text_scale, char_size );
 
-	sf::RectangleShape bg( sf::Vector2f( size.x, size.y ) );
+	FeRectangleShape bg( FeVector2f( size.x, size.y ) );
 	bg.setFillColor( m_bgColour );
 	bg.setOutlineColor( m_textColour );
 	bg.setOutlineThickness( -2 );
@@ -248,7 +248,7 @@ void FeOverlay::splash_message( const std::string &msg,
 	FeTextPrimative message(
 		m_fePresent.get_font(),
 		m_textColour,
-		sf::Color::Transparent,
+		FeColor::Transparent,
 		char_size );
 
 	message.setWordWrap( true );
@@ -264,7 +264,7 @@ void FeOverlay::splash_message( const std::string &msg,
 	FeTextPrimative extra(
 		m_fePresent.get_font(),
 		m_textColour,
-		sf::Color::Transparent,
+		FeColor::Transparent,
 		char_size/2 );
 
 	extra.setAlignment( FeTextPrimative::Left );
@@ -274,7 +274,7 @@ void FeOverlay::splash_message( const std::string &msg,
 
 	extra.setString( aux );
 
-	const sf::Transform &t = m_fePresent.get_transform();
+	const FeTransform &t = m_fePresent.get_transform();
 
 	m_fePresent.tick();
 
@@ -309,7 +309,7 @@ int FeOverlay::common_list_dialog(
 	FeInputMap::Command extra_exit )
 {
 	int sel = default_sel;
-	std::vector<sf::Drawable *> draw_list;
+	std::vector<FeDrawable *> draw_list;
 	FeEventLoopCtx c( draw_list, sel, cancel_sel, options.size() - 1 );
 	c.extra_exit = extra_exit;
 
@@ -368,22 +368,22 @@ int FeOverlay::common_list_dialog(
 		//
 		// Use the default built-in controls
 		//
-		sf::Vector2i size;
-		sf::Vector2f text_scale;
+		FeVector2i size;
+		FeVector2f text_scale;
 		int char_size;
 		get_common( size, text_scale, char_size );
 
 		if ( options.size() > 8 )
 			char_size /= 2;
 
-		sf::RectangleShape bg( sf::Vector2f( size.x, size.y ) );
+		FeRectangleShape bg( FeVector2f( size.x, size.y ) );
 		bg.setFillColor( m_bgColour );
 		bg.setOutlineColor( m_textColour );
 		bg.setOutlineThickness( -2 );
 		draw_list.push_back( &bg );
 
 		FeTextPrimative heading( m_fePresent.get_font(), m_selColour,
-			sf::Color::Transparent, char_size );
+			FeColor::Transparent, char_size );
 		heading.setSize( size.x, size.y / 8 );
 		heading.setOutlineColor( m_textColour );
 		heading.setOutlineThickness( -2 );
@@ -395,7 +395,7 @@ int FeOverlay::common_list_dialog(
 		FeListBox dialog( temp,
 			m_fePresent.get_font(),
 			m_textColour,
-			sf::Color::Transparent,
+			FeColor::Transparent,
 			m_selColour,
 			m_selBgColour,
 			char_size,
@@ -474,23 +474,23 @@ int FeOverlay::languages_dialog()
 		i++;
 	}
 
-	sf::Vector2i size;
-	sf::Vector2f text_scale;
+	FeVector2i size;
+	FeVector2f text_scale;
 	int char_size;
 	get_common( size, text_scale, char_size );
 
 	if ( ll.size() > 8 )
 		char_size /= 2;
 
-	std::vector<sf::Drawable *> draw_list;
+	std::vector<FeDrawable *> draw_list;
 
-	sf::RectangleShape bg( sf::Vector2f( size.x, size.y ) );
+	FeRectangleShape bg( FeVector2f( size.x, size.y ) );
 	bg.setFillColor( m_bgColour );
 	bg.setOutlineColor( m_textColour );
 	bg.setOutlineThickness( -2 );
 	draw_list.push_back( &bg );
 
-	FeTextPrimative heading( m_fePresent.get_font(), m_selColour, sf::Color::Transparent, char_size );
+	FeTextPrimative heading( m_fePresent.get_font(), m_selColour, FeColor::Transparent, char_size );
 	heading.setSize( size.x, size.y / 8 );
 	heading.setOutlineColor( m_textColour );
 	heading.setOutlineThickness( -2 );
@@ -503,7 +503,7 @@ int FeOverlay::languages_dialog()
 	FeListBox dialog( temp,
 		m_fePresent.get_font(),
 		m_textColour,
-		sf::Color::Transparent,
+		FeColor::Transparent,
 		m_selColour,
 		m_selBgColour,
 		char_size,
@@ -619,7 +619,7 @@ int FeOverlay::common_basic_dialog(
 			int cancel_sel,
 			FeInputMap::Command extra_exit )
 {
-	std::vector<sf::Drawable *> draw_list;
+	std::vector<FeDrawable *> draw_list;
 	int sel=default_sel;
 
 	FeEventLoopCtx c( draw_list, sel, cancel_sel, list.size() - 1 );
@@ -680,14 +680,14 @@ int FeOverlay::common_basic_dialog(
 		//
 		// Use the default built-in controls
 		//
-		sf::Vector2i size;
-		sf::Vector2f text_scale;
+		FeVector2i size;
+		FeVector2f text_scale;
 		int char_size;
 		get_common( size, text_scale, char_size );
 
 		float slice = size.y / 2;
 
-		sf::RectangleShape bg( sf::Vector2f( size.x, size.y ) );
+		FeRectangleShape bg( FeVector2f( size.x, size.y ) );
 		bg.setFillColor( m_bgColour );
 		bg.setOutlineColor( m_textColour );
 		bg.setOutlineThickness( -2 );
@@ -695,7 +695,7 @@ int FeOverlay::common_basic_dialog(
 		FeTextPrimative message(
 			m_fePresent.get_font(),
 			m_textColour,
-			sf::Color::Transparent,
+			FeColor::Transparent,
 			char_size );
 		message.setWordWrap( true );
 		message.setTextScale( text_scale );
@@ -704,7 +704,7 @@ int FeOverlay::common_basic_dialog(
 		FeListBox dialog( temp,
 			m_fePresent.get_font(),
 			m_textColour,
-			sf::Color::Transparent,
+			FeColor::Transparent,
 			m_selColour,
 			m_selBgColour,
 			char_size,
@@ -747,8 +747,8 @@ bool FeOverlay::edit_dialog(
 			const std::string &msg_str,
 			std::string &text )
 {
-	sf::Vector2i size;
-	sf::Vector2f text_scale;
+	FeVector2i size;
+	FeVector2f text_scale;
 	int char_size;
 	get_common( size, text_scale, char_size );
 
@@ -769,12 +769,11 @@ bool FeOverlay::edit_dialog(
 	tp.setSize( size.x, size.y - slice );
 	tp.setTextScale( text_scale );
 
-	std::vector<sf::Drawable *> draw_list;
+	std::vector<FeDrawable *> draw_list;
 	draw_list.push_back( &message );
 	draw_list.push_back( &tp );
 
-	std::basic_string<sf::Uint32> str;
-	sf::Utf8::toUtf32( text.begin(), text.end(), std::back_inserter( str ) );
+	std::u32string str = FeUtf::utf8_to_utf32( text );
 
 	FeFlagMinder fm( m_overlay_is_on );
 
@@ -783,8 +782,7 @@ bool FeOverlay::edit_dialog(
 	//
 	if ( edit_loop( draw_list, str, &tp ) )
 	{
-		text.clear();
-		sf::Utf32::toUtf8( str.begin(), str.end(), std::back_inserter( text ) );
+		text = FeUtf::utf32_to_utf8( str );
 		return true;
 	}
 
@@ -796,8 +794,8 @@ void FeOverlay::input_map_dialog(
 			FeInputMapEntry &res,
 			FeInputMap::Command &conflict )
 {
-	sf::Vector2i s;
-	sf::Vector2f text_scale;
+	FeVector2i s;
+	FeVector2f text_scale;
 	int char_size;
 	get_common( s, text_scale, char_size );
 
@@ -812,14 +810,14 @@ void FeOverlay::input_map_dialog(
 	// Make sure the appropriate mouse capture variables are set, in case
 	// the user has just changed the mouse threshold
 	//
-	sf::Vector2u win_size = m_wnd.get_win().getSize();
+	FeVector2u win_size = m_wnd.getSize();
 	m_feSettings.init_mouse_capture( win_size.x, win_size.y );
 
 	// Centre the mouse in case the user is mapping a mouse move event
-	sf::Mouse::setPosition( sf::Vector2i( win_size.x/2, win_size.y/2 ), m_wnd.get_win() );
+	m_wnd.setMousePosition( FeVector2i( win_size.x/2, win_size.y/2 ) );
 
 	// empty the window event queue
-	sf::Event ev;
+	FeEvent ev;
 	while ( m_wnd.pollEvent(ev) )
 	{
 		// no op
@@ -833,36 +831,36 @@ void FeOverlay::input_map_dialog(
 	bool multi_mode=false; // flag if we are checking for multiple inputs.
 	bool done=false;
 
-	sf::IntRect mc_rect;
+	FeIntRect mc_rect;
 	int joy_thresh;
 	m_feSettings.get_input_config_metrics( mc_rect, joy_thresh );
 
 	std::set < std::pair<int,int> > joystick_moves;
 	FeInputMapEntry entry;
-	sf::Clock timeout;
+	FeClock timeout;
 
-	const sf::Transform &t = m_fePresent.get_transform();
+	const FeTransform &t = m_fePresent.get_transform();
 	while ( m_wnd.isOpen() )
 	{
 		while (m_wnd.pollEvent(ev))
 		{
-			if ( ev.type == sf::Event::Closed )
+			if ( ev.type == FeEvent::Closed )
 				return;
 
-			if ( multi_mode && ((ev.type == sf::Event::KeyReleased )
-					|| ( ev.type == sf::Event::JoystickButtonReleased )
-					|| ( ev.type == sf::Event::MouseButtonReleased )))
+			if ( multi_mode && ((ev.type == FeEvent::KeyReleased )
+					|| ( ev.type == FeEvent::JoystickButtonReleased )
+					|| ( ev.type == FeEvent::MouseButtonReleased )))
 				done = true;
 			else
 			{
 				FeInputSingle single( ev, mc_rect, joy_thresh );
 				if ( single.get_type() != FeInputSingle::Unsupported )
 				{
-					if (( ev.type == sf::Event::KeyPressed )
-							|| ( ev.type == sf::Event::JoystickButtonPressed )
-							|| ( ev.type == sf::Event::MouseButtonPressed ))
+					if (( ev.type == FeEvent::KeyPressed )
+							|| ( ev.type == FeEvent::JoystickButtonPressed )
+							|| ( ev.type == FeEvent::MouseButtonPressed ))
 						multi_mode = true;
-					else if ( ev.type == sf::Event::JoystickMoved )
+					else if ( ev.type == FeEvent::JoystickMoved )
 					{
 						multi_mode = true;
 						joystick_moves.insert( std::pair<int,int>( ev.joystickMove.joystickId, ev.joystickMove.axis ) );
@@ -889,7 +887,7 @@ void FeOverlay::input_map_dialog(
 					if ( !multi_mode )
 						done = true;
 				}
-				else if ( ev.type == sf::Event::JoystickMoved )
+				else if ( ev.type == FeEvent::JoystickMoved )
 				{
 					// test if a joystick has been released
 					std::pair<int,int> test( ev.joystickMove.joystickId, ev.joystickMove.axis );
@@ -900,7 +898,7 @@ void FeOverlay::input_map_dialog(
 			}
 		}
 
-		if ( timeout.getElapsedTime() > sf::seconds( 6 ) )
+		if ( timeout.getElapsedTime() > fe_seconds( 6 ) )
 			done = true;
 
 		if ( done )
@@ -924,7 +922,7 @@ void FeOverlay::input_map_dialog(
 			redraw = false;
 		}
 		else
-			sf::sleep( sf::milliseconds( 30 ) );
+			fe_sleep( fe_milliseconds( 30 ) );
 	}
 }
 
@@ -1052,22 +1050,22 @@ int FeOverlay::display_config_dialog(
 	//
 	// Set up display objects
 	//
-	sf::Vector2i size;
-	sf::Vector2f text_scale;
+	FeVector2i size;
+	FeVector2f text_scale;
 	int char_size;
 	get_common( size, text_scale, char_size );
 
-	const sf::Font *font = m_fePresent.get_default_font();
-	std::vector<sf::Drawable *> draw_list;
+	const FeFont *font = m_fePresent.get_default_font();
+	std::vector<FeDrawable *> draw_list;
 	float slice = size.y / 8;
 
-	sf::RectangleShape bg( sf::Vector2f( size.x, size.y ) );
+	FeRectangleShape bg( FeVector2f( size.x, size.y ) );
 	bg.setFillColor( m_bgColour );
 	bg.setOutlineColor( m_textColour );
 	bg.setOutlineThickness( -2 );
 	draw_list.push_back( &bg );
 
-	FeTextPrimative heading( font, m_selColour, sf::Color::Transparent, char_size / 2 );
+	FeTextPrimative heading( font, m_selColour, FeColor::Transparent, char_size / 2 );
 	heading.setSize( size.x, slice );
 	heading.setOutlineColor( m_textColour );
 	heading.setOutlineThickness( -2 );
@@ -1088,9 +1086,9 @@ int FeOverlay::display_config_dialog(
 	FeListBox sdialog( temp,
 		font,
 		m_textColour,
-		sf::Color::Transparent,
+		FeColor::Transparent,
 		m_selColour,
-		sf::Color( 0, 0, 200, 200 ),
+		FeColor( 0, 0, 200, 200 ),
 		char_size / 2,
 		rows );
 
@@ -1106,9 +1104,9 @@ int FeOverlay::display_config_dialog(
 	FeListBox vdialog( temp,
 		font,
 		m_textColour,
-		sf::Color::Transparent,
+		FeColor::Transparent,
 		m_textColour,
-		sf::Color( 0, 0, 200, 200 ),
+		FeColor( 0, 0, 200, 200 ),
 		char_size / 2,
 		rows );
 
@@ -1126,7 +1124,7 @@ int FeOverlay::display_config_dialog(
 
 	FeTextPrimative footer( font,
 		m_textColour,
-		sf::Color::Transparent,
+		FeColor::Transparent,
 		char_size / 3 );
 
 	footer.setPosition( 0, size.y - slice );
@@ -1287,19 +1285,13 @@ int FeOverlay::display_config_dialog(
 			else
 			{
 				const std::string &e_str( ctx.curr_opt().get_value() );
-				std::basic_string<sf::Uint32> str;
-				sf::Utf8::toUtf32( e_str.begin(), e_str.end(),
-						std::back_inserter( str ) );
+				std::u32string str = FeUtf::utf8_to_utf32( e_str );
 
 				if ( edit_loop( draw_list, str, tp ) == true )
 				{
 					ctx.save_req = true;
 
-					std::string d_str;
-					sf::Utf32::toUtf8(
-						str.begin(),
-						str.end(),
-						std::back_inserter( d_str ) );
+					std::string d_str = FeUtf::utf32_to_utf8( str );
 					ctx.curr_opt().set_value( d_str );
 					ctx.right_list[ctx.curr_sel] = d_str;
 				}
@@ -1315,7 +1307,7 @@ int FeOverlay::display_config_dialog(
 
 bool FeOverlay::check_for_cancel()
 {
-	sf::Event ev;
+	FeEvent ev;
 	while (m_wnd.pollEvent(ev))
 	{
 		FeInputMap::Command c = m_feSettings.map_input( ev );
@@ -1335,15 +1327,15 @@ void FeOverlay::init_event_loop( FeEventLoopCtx &ctx )
 	// Make sure the Back and Select buttons are NOT down, to avoid immediately
 	// triggering an exit/selection
 	//
-	const sf::Transform &t = m_fePresent.get_transform();
+	const FeTransform &t = m_fePresent.get_transform();
 
-	sf::Clock timer;
-	while (( timer.getElapsedTime() < sf::seconds( 6 ) )
+	FeClock timer;
+	while (( timer.getElapsedTime() < fe_seconds( 6 ) )
 			&& ( m_feSettings.get_current_state( FeInputMap::Back )
 				|| m_feSettings.get_current_state( FeInputMap::ExitToDesktop )
 				|| m_feSettings.get_current_state( FeInputMap::Select ) ))
 	{
-		sf::Event ev;
+		FeEvent ev;
 		while (m_wnd.pollEvent(ev))
 		{
 		}
@@ -1354,14 +1346,14 @@ void FeOverlay::init_event_loop( FeEventLoopCtx &ctx )
 			m_wnd.clear();
 			m_wnd.draw( m_fePresent, t );
 
-			for ( std::vector<sf::Drawable *>::const_iterator itr=ctx.draw_list.begin();
+			for ( std::vector<FeDrawable *>::const_iterator itr=ctx.draw_list.begin();
 					itr < ctx.draw_list.end(); ++itr )
 				m_wnd.draw( *(*itr), t );
 
 			m_wnd.display();
 		}
 		else
-			sf::sleep( sf::milliseconds( 30 ) );
+			fe_sleep( fe_milliseconds( 30 ) );
 	}
 }
 
@@ -1371,14 +1363,14 @@ void FeOverlay::init_event_loop( FeEventLoopCtx &ctx )
 //
 bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 {
-	const sf::Transform &t = m_fePresent.get_transform();
+	const FeTransform &t = m_fePresent.get_transform();
 
 	bool redraw=true;
-	sf::Vector2i last_mouse_pos;
+	FeVector2i last_mouse_pos;
 
 	while ( m_wnd.isOpen() )
 	{
-		sf::Event ev;
+		FeEvent ev;
 		while (m_wnd.pollEvent(ev))
 		{
 			FeInputMap::Command c = m_feSettings.map_input( ev );
@@ -1387,13 +1379,13 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 					&& ( c == ctx.extra_exit ))
 				c = FeInputMap::Exit;
 
-			if ( ( ev.type == sf::Event::MouseMoved )
+			if ( ( ev.type == FeEvent::MouseMoved )
 				&& ((ev.mouseMove.x != last_mouse_pos.x) || (ev.mouseMove.y != last_mouse_pos.y))
 				&& ( m_feSettings.test_mouse_reset( ev.mouseMove.x, ev.mouseMove.y ) ) )
 			{
-				last_mouse_pos = sf::Vector2i( ev.mouseMove.x, ev.mouseMove.y );
-				sf::Vector2u s = m_wnd.get_win().getSize();
-				sf::Mouse::setPosition( sf::Vector2i( s.x / 2, s.y / 2 ), m_wnd.get_win() );
+				last_mouse_pos = FeVector2i( ev.mouseMove.x, ev.mouseMove.y );
+				FeVector2u s = m_wnd.getSize();
+				m_wnd.setMousePosition( FeVector2i( s.x / 2, s.y / 2 ) );
 			}
 
 			switch( c )
@@ -1407,13 +1399,13 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 			case FeInputMap::Select:
 				return true;
 			case FeInputMap::Up:
-				if (( ev.type == sf::Event::JoystickMoved )
-						&& ( ctx.move_event.type == sf::Event::JoystickMoved ))
+				if (( ev.type == FeEvent::JoystickMoved )
+						&& ( ctx.move_event.type == FeEvent::JoystickMoved ))
 					return false;
 
 				if ( ctx.sel > 0 )
 					ctx.sel--;
-				else if ( ev.type != sf::Event::MouseMoved )
+				else if ( ev.type != FeEvent::MouseMoved )
 					ctx.sel = ctx.max_sel;
 				else
 					ctx.sel = 0;
@@ -1425,13 +1417,13 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 				return false;
 
 			case FeInputMap::Down:
-				if (( ev.type == sf::Event::JoystickMoved )
-						&& ( ctx.move_event.type == sf::Event::JoystickMoved ))
+				if (( ev.type == FeEvent::JoystickMoved )
+						&& ( ctx.move_event.type == FeEvent::JoystickMoved ))
 					return false;
 
 				if ( ctx.sel < ctx.max_sel )
 					ctx.sel++;
-				else if ( ev.type != sf::Event::MouseMoved )
+				else if ( ev.type != FeEvent::MouseMoved )
 					ctx.sel = 0;
 				else
 					ctx.sel = ctx.max_sel;
@@ -1456,7 +1448,7 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 			m_wnd.clear();
 			m_wnd.draw( m_fePresent, t );
 
-			for ( std::vector<sf::Drawable *>::const_iterator itr=ctx.draw_list.begin();
+			for ( std::vector<FeDrawable *>::const_iterator itr=ctx.draw_list.begin();
 					itr < ctx.draw_list.end(); ++itr )
 				m_wnd.draw( *(*itr), t );
 
@@ -1464,7 +1456,7 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 			redraw = false;
 		}
 		else
-			sf::sleep( sf::milliseconds( 30 ) );
+			fe_sleep( fe_milliseconds( 30 ) );
 
 		if ( ctx.move_command != FeInputMap::LAST_COMMAND )
 		{
@@ -1472,28 +1464,28 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 
 			switch ( ctx.move_event.type )
 			{
-			case sf::Event::KeyPressed:
-				if ( sf::Keyboard::isKeyPressed( ctx.move_event.key.code ) )
+			case FeEvent::KeyPressed:
+				if ( FeKeyboard::isKeyPressed( ctx.move_event.key.code ) )
 					cont=true;
 				break;
 
-			case sf::Event::MouseButtonPressed:
-				if ( sf::Mouse::isButtonPressed( ctx.move_event.mouseButton.button ) )
+			case FeEvent::MouseButtonPressed:
+				if ( FeMouse::isButtonPressed( ctx.move_event.mouseButton.button ) )
 					cont=true;
 				break;
 
-			case sf::Event::JoystickButtonPressed:
-				if ( sf::Joystick::isButtonPressed(
+			case FeEvent::JoystickButtonPressed:
+				if ( FeJoystick::isButtonPressed(
 						ctx.move_event.joystickButton.joystickId,
 						ctx.move_event.joystickButton.button ) )
 					cont=true;
 				break;
 
-			case sf::Event::JoystickMoved:
+			case FeEvent::JoystickMoved:
 				{
-					sf::Joystick::update();
+					FeJoystick::update();
 
-					float pos = sf::Joystick::getAxisPosition(
+					float pos = FeJoystick::getAxisPosition(
 							ctx.move_event.joystickMove.joystickId,
 							ctx.move_event.joystickMove.axis );
 					if ( std::abs( pos ) > m_feSettings.get_joy_thresh() )
@@ -1529,7 +1521,7 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 			else
 			{
 				ctx.move_command = FeInputMap::LAST_COMMAND;
-				ctx.move_event = sf::Event();
+				ctx.move_event = FeEvent();
 			}
 		}
 	}
@@ -1539,9 +1531,9 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 class FeKeyRepeat
 {
 private:
-	sf::RenderWindow &m_wnd;
+	FeWindow &m_wnd;
 public:
-	FeKeyRepeat( sf::RenderWindow &wnd )
+	FeKeyRepeat( FeWindow &wnd )
 	: m_wnd( wnd )
 	{
 		m_wnd.setKeyRepeatEnabled( true );
@@ -1550,6 +1542,23 @@ public:
 	~FeKeyRepeat()
 	{
 		m_wnd.setKeyRepeatEnabled( false );
+	}
+};
+
+class FeTextInputGuard
+{
+private:
+	FeWindow &m_wnd;
+public:
+	FeTextInputGuard( FeWindow &wnd )
+	: m_wnd( wnd )
+	{
+		m_wnd.startTextInput();
+	}
+
+	~FeTextInputGuard()
+	{
+		m_wnd.stopTextInput();
 	}
 };
 
@@ -1661,44 +1670,41 @@ int get_char_idx( unsigned char c )
 
 };
 
-bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
-			std::basic_string<sf::Uint32> &str, FeTextPrimative *tp )
+bool FeOverlay::edit_loop( std::vector<FeDrawable *> d,
+			std::u32string &str, FeTextPrimative *tp )
 {
-	sf::Clock cursor_timer;
-	const sf::Transform &t = m_fePresent.get_transform();
+	FeClock cursor_timer;
+	const FeTransform &t = m_fePresent.get_transform();
 
-	const sf::Font *font = tp->getFont();
-	sf::Text cursor( "|", *font, tp->getCharacterSize() / tp->getTextScale().x );
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ) )
+	const FeFont *font = tp->getFont();
+	FeTextDrawable cursor( "|", *font, tp->getCharacterSize() / tp->getTextScale().x );
 	cursor.setFillColor( tp->getColor() );
-#else
-	cursor.setColor( tp->getColor() );
-#endif
-	cursor.setStyle( sf::Text::Bold );
+	cursor.setStyle( FeTextDrawable::Bold );
 	cursor.setScale( tp->getTextScale() );
 
 	int cursor_pos=str.size();
-	cursor.setPosition( tp->setString( str, cursor_pos ) - sf::Vector2f((
+	cursor.setPosition( tp->setString( str, cursor_pos ) - FeVector2f((
 		cursor.getLocalBounds().width + cursor.getLocalBounds().left - 2.0 ) * cursor.getScale().x,
 		cursor.getLocalBounds().top * cursor.getScale().y / 2.0 ));
 
 	bool redraw=true;
-	FeKeyRepeat key_repeat_enabler( m_wnd.get_win() );
+	FeKeyRepeat key_repeat_enabler( m_wnd );
+	FeTextInputGuard text_input_enabler( m_wnd );
 
-	sf::Event joy_guard;
+	FeEvent joy_guard;
 	bool did_delete( false ); // flag if the user just deleted a character using the UI controls
 
 	while ( m_wnd.isOpen() )
 	{
-		sf::Event ev;
+		FeEvent ev;
 		while (m_wnd.pollEvent(ev))
 		{
 			switch ( ev.type )
 			{
-			case sf::Event::Closed:
+			case FeEvent::Closed:
 				return false;
 
-			case sf::Event::TextEntered:
+			case FeEvent::TextEntered:
 
 				did_delete = false;
 
@@ -1729,57 +1735,67 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 				redraw = true;
 				break;
 
-			case sf::Event::KeyPressed:
+			case FeEvent::KeyPressed:
 
 				did_delete = false;
 
 				switch ( ev.key.code )
 				{
-				case sf::Keyboard::Left:
+				case FeKey::Left:
 					if ( cursor_pos > 0 )
 						cursor_pos--;
 
 					redraw = true;
 					break;
 
-				case sf::Keyboard::Right:
+				case FeKey::Right:
 					if ( cursor_pos < (int)str.size() )
 						cursor_pos++;
 
 					redraw = true;
 					break;
 
-				case sf::Keyboard::Return:
+				case FeKey::Return:
 					return true;
 
-				case sf::Keyboard::Escape:
+				case FeKey::Escape:
 					return false;
 
-				case sf::Keyboard::End:
+				case FeKey::End:
 					cursor_pos = str.size();
 					redraw = true;
 					break;
 
-				case sf::Keyboard::Home:
+				case FeKey::Home:
 					cursor_pos = 0;
 					redraw = true;
 					break;
 
-				case sf::Keyboard::Delete:
+				case FeKey::BackSpace:
+					if ( cursor_pos > 0 )
+					{
+						str.erase( cursor_pos - 1, 1 );
+						cursor_pos--;
+					}
+
+					redraw = true;
+					break;
+
+				case FeKey::Delete:
 					if ( cursor_pos < (int)str.size() )
 						str.erase( cursor_pos, 1 );
 
 					redraw = true;
 					break;
 
-				case sf::Keyboard::V:
-#ifdef SFML_SYSTEM_MACOS
+				case FeKey::V:
+#ifdef __APPLE__
 					if ( ev.key.system )
 #else
 					if ( ev.key.control )
 #endif
 					{
-						std::basic_string<sf::Uint32> temp = clipboard_get_content();
+						std::u32string temp = clipboard_get_content();
 						str.insert( cursor_pos, temp.c_str() );
 						cursor_pos += temp.length();
 					}
@@ -1801,8 +1817,8 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 					switch ( c )
 					{
 					case FeInputMap::Left:
-						if (( ev.type == sf::Event::JoystickMoved )
-								&& ( joy_guard.type == sf::Event::JoystickMoved ))
+						if (( ev.type == FeEvent::JoystickMoved )
+								&& ( joy_guard.type == FeEvent::JoystickMoved ))
 							break;
 
 						did_delete = false;
@@ -1812,13 +1828,13 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 
 						redraw = true;
 
-						if ( ev.type == sf::Event::JoystickMoved )
+						if ( ev.type == FeEvent::JoystickMoved )
 							joy_guard = ev;
 						break;
 
 					case FeInputMap::Right:
-						if (( ev.type == sf::Event::JoystickMoved )
-								&& ( joy_guard.type == sf::Event::JoystickMoved ))
+						if (( ev.type == FeEvent::JoystickMoved )
+								&& ( joy_guard.type == FeEvent::JoystickMoved ))
 							break;
 
 						did_delete = false;
@@ -1828,13 +1844,13 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 
 						redraw = true;
 
-						if ( ev.type == sf::Event::JoystickMoved )
+						if ( ev.type == FeEvent::JoystickMoved )
 							joy_guard = ev;
 						break;
 
 					case FeInputMap::Up:
-						if (( ev.type == sf::Event::JoystickMoved )
-								&& ( joy_guard.type == sf::Event::JoystickMoved ))
+						if (( ev.type == FeEvent::JoystickMoved )
+								&& ( joy_guard.type == FeEvent::JoystickMoved ))
 							break;
 
 						if ( cursor_pos < (int)str.size() )
@@ -1864,13 +1880,13 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 							did_delete = false;
 						}
 
-						if ( ev.type == sf::Event::JoystickMoved )
+						if ( ev.type == FeEvent::JoystickMoved )
 							joy_guard = ev;
 						break;
 
 					case FeInputMap::Down:
-						if (( ev.type == sf::Event::JoystickMoved )
-								&& ( joy_guard.type == sf::Event::JoystickMoved ))
+						if (( ev.type == FeEvent::JoystickMoved )
+								&& ( joy_guard.type == FeEvent::JoystickMoved ))
 							break;
 
 						if ( did_delete ) // force user to do something else to confirm delete
@@ -1895,7 +1911,7 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 							}
 						}
 
-						if ( ev.type == sf::Event::JoystickMoved )
+						if ( ev.type == FeEvent::JoystickMoved )
 							joy_guard = ev;
 						break;
 
@@ -1913,7 +1929,7 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 
 			if ( redraw )
 			{
-				cursor.setPosition( tp->setString( str, cursor_pos ) - sf::Vector2f((
+				cursor.setPosition( tp->setString( str, cursor_pos ) - FeVector2f((
 					cursor.getLocalBounds().width + cursor.getLocalBounds().left - 2.0 ) * cursor.getScale().x,
 					cursor.getLocalBounds().top * cursor.getScale().y / 2.0 ));
 				cursor_timer.restart();
@@ -1931,39 +1947,35 @@ bool FeOverlay::edit_loop( std::vector<sf::Drawable *> d,
 		m_wnd.clear();
 		m_wnd.draw( m_fePresent, t );
 
-		for ( std::vector<sf::Drawable *>::iterator itr=d.begin();
+		for ( std::vector<FeDrawable *>::iterator itr=d.begin();
 				itr < d.end(); ++itr )
 			m_wnd.draw( *(*itr), t );
 
 		int cursor_fade = ( sin( cursor_timer.getElapsedTime().asMilliseconds() / 250.0 * M_PI ) + 1.0 ) * 255;
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ) )
-		cursor.setFillColor( sf::Color( 255, 255, 255, std::max( 0, std::min( cursor_fade, 255 ))));
-#else
-		cursor.setColor( sf::Color( 255, 255, 255, std::max( 0, std::min( cursor_fade, 255 ))));
-#endif
+		cursor.setFillColor( FeColor( 255, 255, 255, std::max( 0, std::min( cursor_fade, 255 ))));
 
 		m_wnd.draw( cursor, t );
 		m_wnd.display();
 
 		if ( !redraw && m_feSettings.get_info_bool( FeSettings::PowerSaving ) )
-			sf::sleep( sf::milliseconds( 30 ) );
+			fe_sleep( fe_milliseconds( 30 ) );
 
 		redraw = false;
 
 		//
 		// Check if previous joystick move is now done (in which case we clear the guard)
 		//
-		if ( joy_guard.type == sf::Event::JoystickMoved )
+		if ( joy_guard.type == FeEvent::JoystickMoved )
 		{
-			sf::Joystick::update();
+			FeJoystick::update();
 
-			float pos = sf::Joystick::getAxisPosition(
+			float pos = FeJoystick::getAxisPosition(
 				joy_guard.joystickMove.joystickId,
 				joy_guard.joystickMove.axis );
 
 			if ( std::abs( pos ) < m_feSettings.get_joy_thresh() )
-				joy_guard = sf::Event();
+				joy_guard = FeEvent();
 		}
 
 	}

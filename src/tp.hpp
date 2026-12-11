@@ -23,10 +23,13 @@
 #ifndef TEXT_PRIMATIVE_HPP
 #define TEXT_PRIMATIVE_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_font.hpp"
+#include "fe_graphics.hpp"
+#include "fe_math.hpp"
+#include <string>
 #include <vector>
 
-class FeTextPrimative : public sf::Drawable
+class FeTextPrimative : public FeDrawable
 {
 public:
 	enum Alignment {
@@ -40,16 +43,16 @@ public:
 
 	FeTextPrimative();
 
-	FeTextPrimative( const sf::Font *font,
-			const sf::Color &colour,
-			const sf::Color &bgcolour,
+	FeTextPrimative( const FeFont *font,
+			const FeColor &colour,
+			const FeColor &bgcolour,
 			unsigned int charactersize,
 			Alignment align=Centre );
 
 	FeTextPrimative( const FeTextPrimative & );
 
-	void setColor( const sf::Color & );
-	void setBgColor( const sf::Color & );
+	void setColor( const FeColor & );
+	void setBgColor( const FeColor & );
 
 	void setString( const std::string & );	// does utf-8 conversion!
 
@@ -60,21 +63,21 @@ public:
 	// that WordWrap is set to false (cursor positioning is not supported
 	// with // wordwrapping on)
 	//
-	sf::Vector2f setString( const std::basic_string<sf::Uint32> &t,
+	FeVector2f setString( const std::u32string &t,
 					int cursor_string_pos=-1 ); // no utf-8 conversion
 
-	void setFont( const sf::Font & );
+	void setFont( const FeFont & );
 	void setCharacterSize( unsigned int );
 	void setCharacterSpacing( float );
 	void setLineSpacing( float );
 	void setAlignment( Alignment );
-	void setPosition( int x, int y ) {return setPosition(sf::Vector2f(x,y));};
-	void setPosition( const sf::Vector2f & );
-	void setSize( int w, int h ) {return setSize(sf::Vector2f(w,h));};
-	void setSize( const sf::Vector2f & );
+	void setPosition( int x, int y ) {return setPosition(FeVector2f(x,y));};
+	void setPosition( const FeVector2f & );
+	void setSize( int w, int h ) {return setSize(FeVector2f(w,h));};
+	void setSize( const FeVector2f & );
 	void setStyle( int );
 	void setRotation( float );
-	void setOutlineColor( const sf::Color & );
+	void setOutlineColor( const FeColor & );
 	void setOutlineThickness( int );
 	void setFirstLineHint( int );
 	void setWordWrap( bool );
@@ -82,30 +85,30 @@ public:
 	bool getNoMargin();
 	void setMargin( int );
 	int getMargin();
-	void setTextScale( const sf::Vector2f & );
+	void setTextScale( const FeVector2f & );
 
-	const sf::Font *getFont() const;
-	const sf::Color &getColor() const;
-	const sf::Color &getBgColor() const;
+	const FeFont *getFont() const;
+	const FeColor &getColor() const;
+	const FeColor &getBgColor() const;
 	unsigned int getCharacterSize() const;
 	unsigned int getGlyphSize() const;
 	float getCharacterSpacing() const;
 	float getLineSpacing() const;
-	int getLineSpacingFactored( const sf::Font *, int ) const;
+	int getLineSpacingFactored( const FeFont *, int ) const;
 	Alignment getAlignment() const;
-	const sf::Vector2f &getPosition() const;
-	const sf::Vector2f &getSize() const;
+	const FeVector2f &getPosition() const;
+	const FeVector2f &getSize() const;
 	float getRotation() const;
 	int getStyle() const;
 	int getFirstLineHint() const;
-	const sf::Vector2f &getTextScale() const;
+	const FeVector2f &getTextScale() const;
 	const char *getStringWrapped();
 
 	int getActualWidth(); // return the width of the actual text
 
 private:
-	sf::RectangleShape m_bgRect;
-	mutable std::vector<sf::Text> m_texts;
+	FeRectangleShape m_bgRect;
+	mutable std::vector<FeTextDrawable> m_texts;
 	Alignment m_align;
 
 	// this is set to -1 when "no word wrapping" is set.
@@ -130,7 +133,7 @@ private:
 	//		[out] last_char		- position of the last character to display
 	//
 	void fit_string(
-			const std::basic_string<sf::Uint32> &s,
+			const std::u32string &s,
 			int &position,
 			int &first_char,
 			int &last_char );
@@ -138,7 +141,7 @@ private:
 	void set_positions() const;
 
 	// override from base
-	void draw( sf::RenderTarget &target, sf::RenderStates states ) const;
+	void draw( FeRenderTarget &target, FeRenderStates states ) const override;
 };
 
 #endif

@@ -133,6 +133,7 @@ _DEP =\
 	fe_math.hpp \
 	fe_gl.hpp \
 	fe_graphics.hpp \
+	fe_font.hpp \
 	fe_event.hpp \
 	fe_base.hpp \
 	fe_file.hpp \
@@ -167,6 +168,7 @@ _OBJ =\
 	fe_file.o \
 	fe_gl.o \
 	fe_graphics.o \
+	fe_font.o \
 	fe_util.o \
 	fe_util_sq.o \
 	fe_cmdline.o \

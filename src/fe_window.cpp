@@ -674,6 +674,7 @@ void FeWindow::close()
 {
 	m_is_open = false;
 	m_pending_events.clear();
+	m_render_target.reset();
 
 	if ( m_gl_ctx )
 	{
@@ -701,13 +702,40 @@ bool FeWindow::isOpen()
 	return ( m_window != NULL ) && m_is_open;
 }
 
+class FeWindowRenderTarget : public FeRenderTarget
+{
+public:
+	FeVector2u getSize() const override { return m_size; }
+};
+
 void FeWindow::clear()
 {
 	if ( m_window && m_gl_ctx )
 	{
+		if ( !m_render_target )
+			m_render_target = std::make_unique<FeWindowRenderTarget>();
+		m_render_target->setActive( true );
 		glClearColor( 0.f, 0.f, 0.f, 1.f );
 		glClear( GL_COLOR_BUFFER_BIT );
 	}
+}
+
+void FeWindow::draw( const FeDrawable &drawable, const FeRenderStates &states )
+{
+	if ( !m_window || !m_gl_ctx )
+		return;
+
+	FeVector2u px = getPixelSize();
+	FeVector2u log = getSize();
+	if ( px.x == 0 || px.y == 0 || log.x == 0 || log.y == 0 )
+		return;
+
+	if ( !m_render_target )
+		m_render_target = std::make_unique<FeWindowRenderTarget>();
+
+	m_render_target->setSize( px );
+	m_render_target->setOrtho( 0.f, static_cast<float>( log.x ), static_cast<float>( log.y ), 0.f );
+	m_render_target->draw( drawable, states );
 }
 
 FeVector2u FeWindow::getSize() const

@@ -23,7 +23,7 @@
 #ifndef FE_OVERLAY_HPP
 #define FE_OVERLAY_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_graphics.hpp"
 #include "fe_present.hpp"
 #include "fe_window.hpp"
 
@@ -42,18 +42,18 @@ private:
 	FeWindow &m_wnd;
 	FeSettings &m_feSettings;
 	FePresent &m_fePresent;
-	const sf::Color m_textColour;
-	const sf::Color m_bgColour;
-	const sf::Color m_selColour;
-	const sf::Color m_selBgColour;
+	const FeColor m_textColour;
+	const FeColor m_bgColour;
+	const FeColor m_selColour;
+	const FeColor m_selBgColour;
 	bool m_overlay_is_on;
 
 	FeOverlay( const FeOverlay & );
 	FeOverlay &operator=( const FeOverlay & );
 
 	void get_common(
-		sf::Vector2i &size,
-		sf::Vector2f &text_scale,
+		FeVector2i &size,
+		FeVector2f &text_scale,
 		int &char_size ) const;
 
 	void input_map_dialog( const std::string &msg_str, FeInputMapEntry &res,
@@ -63,8 +63,8 @@ private:
 	void init_event_loop( FeEventLoopCtx & );
 	bool event_loop( FeEventLoopCtx & );
 
-	bool edit_loop( std::vector<sf::Drawable *> draw_list,
-			std::basic_string<sf::Uint32> &str, FeTextPrimative *lb );
+	bool edit_loop( std::vector<FeDrawable *> draw_list,
+			std::u32string &str, FeTextPrimative *lb );
 
 public:
 	FeOverlay( FeWindow &wnd,

@@ -40,28 +40,28 @@ FeText::FeText( FePresentableParent &p, const std::string &str,
 {
 }
 
-void FeText::setFont( const sf::Font &f )
+void FeText::setFont( const FeFont &f )
 {
 	m_draw_text.setFont( f );
 }
 
-const sf::Vector2f &FeText::getPosition() const
+const FeVector2f &FeText::getPosition() const
 {
 	return m_position;
 }
 
-void FeText::setPosition( const sf::Vector2f &p )
+void FeText::setPosition( const FeVector2f &p )
 {
 	m_position = p;
 	FePresent::script_do_update( this );
 }
 
-const sf::Vector2f &FeText::getSize() const
+const FeVector2f &FeText::getSize() const
 {
 	return m_size;
 }
 
-void FeText::setSize( const sf::Vector2f &s )
+void FeText::setSize( const FeVector2f &s )
 {
 	m_size = s;
 	FePresent::script_do_update( this );
@@ -78,7 +78,7 @@ void FeText::setRotation( float r )
 	FePresent::script_do_update( this );
 }
 
-void FeText::setColor( const sf::Color &c )
+void FeText::setColor( const FeColor &c )
 {
 	if ( c != m_draw_text.getColor() )
 	{
@@ -87,7 +87,7 @@ void FeText::setColor( const sf::Color &c )
 	}
 }
 
-const sf::Color &FeText::getColor() const
+const FeColor &FeText::getColor() const
 {
 	return m_draw_text.getColor();
 }
@@ -133,7 +133,7 @@ void FeText::on_new_list( FeSettings *s )
 		else if ( m_size.y > 12 )
 			char_size = ( m_size.y - 4 ) * m_scale_factor;
 
-		m_draw_text.setTextScale( sf::Vector2f( 1.f / m_scale_factor, 1.f / m_scale_factor ) );
+		m_draw_text.setTextScale( FeVector2f( 1.f / m_scale_factor, 1.f / m_scale_factor ) );
 		m_draw_text.setCharacterSize( char_size );
 	}
 	m_draw_text.setPosition( m_position );
@@ -160,12 +160,12 @@ void FeText::set_scale_factor( float scale_x, float scale_y )
 		m_scale_factor = 1.f;
 }
 
-void FeText::draw( sf::RenderTarget &target, sf::RenderStates states ) const
+void FeText::draw( FeRenderTarget &target, FeRenderStates states ) const
 {
 	FeShader *s = get_shader();
 	if ( s )
 	{
-		const sf::Shader *sh = s->get_shader();
+		const FeShaderProgram *sh = s->get_shader();
 		if ( sh )
 			states.shader = sh;
 	}
@@ -295,7 +295,7 @@ const char *FeText::get_font()
 
 void FeText::set_bgr(int r)
 {
-	sf::Color c=m_draw_text.getBgColor();
+	FeColor c=m_draw_text.getBgColor();
 
 	if ( r != c.r )
 	{
@@ -307,7 +307,7 @@ void FeText::set_bgr(int r)
 
 void FeText::set_bgg(int g)
 {
-	sf::Color c=m_draw_text.getBgColor();
+	FeColor c=m_draw_text.getBgColor();
 
 	if ( g != c.g )
 	{
@@ -319,7 +319,7 @@ void FeText::set_bgg(int g)
 
 void FeText::set_bgb(int b)
 {
-	sf::Color c=m_draw_text.getBgColor();
+	FeColor c=m_draw_text.getBgColor();
 
 	if ( b != c.b )
 	{
@@ -331,7 +331,7 @@ void FeText::set_bgb(int b)
 
 void FeText::set_bga(int a)
 {
-	sf::Color c=m_draw_text.getBgColor();
+	FeColor c=m_draw_text.getBgColor();
 
 	if ( a != c.a )
 	{
@@ -343,7 +343,7 @@ void FeText::set_bga(int a)
 
 void FeText::set_bg_rgb(int r, int g, int b )
 {
-	sf::Color c=m_draw_text.getBgColor();
+	FeColor c=m_draw_text.getBgColor();
 
 	if ( ( r != c.r ) || ( g != c.g ) || ( b != c.b ) )
 	{
@@ -412,7 +412,7 @@ void FeText::set_font( const char *f )
 	if ( !fc )
 		return;
 
-	const sf::Font *font=&(fc->get_font());
+	const FeFont *font=&(fc->get_font());
 	if ( font )
 	{
 		setFont( *font );

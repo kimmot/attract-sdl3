@@ -23,7 +23,8 @@
 #ifndef FE_PRESENT_HPP
 #define FE_PRESENT_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_font.hpp"
+#include "fe_file.hpp"
 #include "fe_presentable.hpp"
 #include "fe_settings.hpp"
 #include "fe_sound.hpp"
@@ -38,11 +39,6 @@ class FeListBox;
 class FeFontContainer;
 class FeSurfaceTextureContainer;
 class FePresentableParent;
-
-namespace sf
-{
-	class InputStream;
-};
 
 enum FeTransitionType
 {
@@ -71,7 +67,7 @@ public:
 
 	void set_font( const std::string &p, const std::string &n );
 
-	const sf::Font &get_font() const;
+	const FeFont &get_font() const;
 	const std::string &get_name() const { return m_name; };
 
 	void clear_font();
@@ -80,9 +76,9 @@ private:
 	FeFontContainer( const FeFontContainer & );
 	const FeFontContainer &operator=( const FeFontContainer & );
 
-	mutable sf::Font m_font;
+	mutable FeFont m_font;
 	std::string m_name;
-	sf::InputStream *m_stream;
+	FeInputStream *m_stream;
 	mutable bool m_needs_reload;
 };
 
@@ -237,8 +233,8 @@ public:
 	void set_page_size( int );
 
 	const FeTransform &get_transform() const;
-	const sf::Font *get_font() const; // get the current font (used by overlay)
-	const sf::Font *get_default_font() const; // get the default font (used by config overlay)
+	const FeFont *get_font() const; // get the current font (used by overlay)
+	const FeFont *get_default_font() const; // get the default font (used by config overlay)
 
 	float get_layout_scale_x() const;
 	float get_layout_scale_y() const;

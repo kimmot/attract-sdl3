@@ -23,7 +23,7 @@
 #ifndef FE_LISTBOX_HPP
 #define FE_LISTBOX_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_graphics.hpp"
 #include "fe_presentable.hpp"
 #include "tp.hpp"
 
@@ -36,7 +36,7 @@ class FeFontContainer;
 //
 // The text game list
 //
-class FeListBox : public FeBasePresentable, public sf::Drawable
+class FeListBox : public FeBasePresentable, public FeDrawable
 {
 public:
 
@@ -45,38 +45,38 @@ public:
 
 	// Constructor for use in overlay.  sets m_scripted to false
 	FeListBox( FePresentableParent &p,
-			const sf::Font *font,
-			const sf::Color &colour,
-			const sf::Color &bgcolour,
-			const sf::Color &selcolour,
-			const sf::Color &selbgcolour,
+			const FeFont *font,
+			const FeColor &colour,
+			const FeColor &bgcolour,
+			const FeColor &selcolour,
+			const FeColor &selbgcolour,
 			unsigned int characterSize,
 			int rows );
 
-	void setFont( const sf::Font & );
-	const sf::Vector2f &getPosition() const;
-	void setPosition( const sf::Vector2f & );
-	void setPosition( int x, int y ) {return setPosition(sf::Vector2f(x,y));};
-	const sf::Vector2f &getSize() const;
-	void setSize( const sf::Vector2f & );
-	void setSize( int w, int h ) {return setSize(sf::Vector2f(w,h));};
+	void setFont( const FeFont & );
+	const FeVector2f &getPosition() const;
+	void setPosition( const FeVector2f & );
+	void setPosition( int x, int y ) {return setPosition(FeVector2f(x,y));};
+	const FeVector2f &getSize() const;
+	void setSize( const FeVector2f & );
+	void setSize( int w, int h ) {return setSize(FeVector2f(w,h));};
 	float getRotation() const;
-	const sf::Color &getColor() const;
+	const FeColor &getColor() const;
 
 	int getIndexOffset() const;
 	void setIndexOffset( int );
 	int getFilterOffset() const;
 	void setFilterOffset( int );
 
-	void setColor( const sf::Color & );
-	void setBgColor( const sf::Color & );
-	void setSelColor( const sf::Color & );
-	void setSelBgColor( const sf::Color & );
+	void setColor( const FeColor & );
+	void setBgColor( const FeColor & );
+	void setSelColor( const FeColor & );
+	void setSelBgColor( const FeColor & );
 	void setSelStyle( int );
 	int getSelStyle();
-	void setTextScale( const sf::Vector2f & );
+	void setTextScale( const FeVector2f & );
 
-	FeTextPrimative *setEditMode( bool, sf::Color );
+	FeTextPrimative *setEditMode( bool, FeColor );
 
 	void setRotation( float );
 
@@ -105,7 +105,7 @@ public:
 	void set_margin( int );
 	int get_margin();
 
-	const sf::Drawable &drawable() const { return (const sf::Drawable &)*this; };
+	const FeDrawable &drawable() const { return (const FeDrawable &)*this; };
 
 	int get_bgr();
 	int get_bgg();
@@ -163,8 +163,8 @@ private:
 	std::vector<FeTextPrimative> m_texts;
 	std::string m_font_name;
 	std::string m_format_string;
-	sf::Color m_selColour;
-	sf::Color m_selBg;
+	FeColor m_selColour;
+	FeColor m_selBg;
 	int m_selStyle;
 	int m_rows;
 	int m_userCharSize;
@@ -180,7 +180,7 @@ private:
 	// changes, etc
 	int m_custom_sel;
 
-	void draw( sf::RenderTarget &target, sf::RenderStates states ) const;
+	void draw( FeRenderTarget &target, FeRenderStates states ) const override;
 };
 
 #endif

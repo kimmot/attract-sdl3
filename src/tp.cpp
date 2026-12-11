@@ -21,31 +21,30 @@
  */
 
 #include "tp.hpp"
+#include "fe_utf.hpp"
 #include <iostream>
 #include <cmath>
-
-// included for SFML_VERSION_INT macros
-#include "fe_util.hpp"
+#include <algorithm>
 
 FeTextPrimative::FeTextPrimative( )
-	: m_texts( 1, sf::Text() ),
+	: m_texts( 1, FeTextDrawable() ),
 	m_align( Centre ),
 	m_first_line( -1 ),
 	m_margin( -1 ),
 	m_line_spacing( 1.0 ),
 	m_needs_pos_set( false )
 {
-	setColor( sf::Color::White );
-	setBgColor( sf::Color::Transparent );
+	setColor( FeColor::White );
+	setBgColor( FeColor::Transparent );
 }
 
 FeTextPrimative::FeTextPrimative(
-			const sf::Font *font,
-			const sf::Color &colour,
-			const sf::Color &bgcolour,
+			const FeFont *font,
+			const FeColor &colour,
+			const FeColor &bgcolour,
 			unsigned int charactersize,
 			Alignment align )
-	: m_texts( 1, sf::Text() ),
+	: m_texts( 1, FeTextDrawable() ),
 	m_align( align ),
 	m_first_line( -1 ),
 	m_margin( -1 ),
@@ -71,38 +70,29 @@ FeTextPrimative::FeTextPrimative( const FeTextPrimative &c )
 {
 }
 
-void FeTextPrimative::setColor( const sf::Color &c )
+void FeTextPrimative::setColor( const FeColor &c )
 {
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ) )
 	for ( unsigned int i=0; i < m_texts.size(); i++ )
 		m_texts[i].setFillColor( c );
-#else
-	for ( unsigned int i=0; i < m_texts.size(); i++ )
-		m_texts[i].setColor( c );
-#endif
 }
 
-const sf::Color &FeTextPrimative::getColor() const
+const FeColor &FeTextPrimative::getColor() const
 {
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ) )
 	return m_texts[0].getFillColor();
-#else
-	return m_texts[0].getColor();
-#endif
 }
 
-void FeTextPrimative::setBgColor( const sf::Color &c )
+void FeTextPrimative::setBgColor( const FeColor &c )
 {
 	m_bgRect.setFillColor( c );
 }
 
-const sf::Color &FeTextPrimative::getBgColor() const
+const FeColor &FeTextPrimative::getBgColor() const
 {
 	return m_bgRect.getFillColor();
 }
 
 void FeTextPrimative::fit_string(
-			const std::basic_string<sf::Uint32> &s,
+			const std::u32string &s,
 			int &position,
 			int &first_char,
 			int &last_char )
@@ -123,7 +113,7 @@ void FeTextPrimative::fit_string(
 	int last_space( 0 );
 	first_char = position;
 
-	const sf::Font *font = getFont();
+	const FeFont *font = getFont();
 	unsigned int charsize = m_texts[0].getCharacterSize();
 	unsigned int spacing = charsize;
 	float width = m_bgRect.getLocalBounds().width / m_texts[0].getScale().x;
@@ -132,7 +122,7 @@ void FeTextPrimative::fit_string(
 	int running_width( 0 );
 	int kerning( 0 );
 
-	const sf::Glyph *g = &font->getGlyph( s[i], charsize, false );
+	const FeGlyph *g = &font->getGlyph( s[i], charsize, false );
 
 	if ( font->getLineSpacing( spacing ) > spacing )
 		spacing = font->getLineSpacing( spacing );
@@ -162,10 +152,10 @@ void FeTextPrimative::fit_string(
 			running_width = std::max( running_width, (int)( running_total + g->bounds.left + g->bounds.width ));
 			running_total += g->advance;
 
-			if ( s[i] == L' ' )
+			if ( s[i] == U' ' )
 				last_space = i;
 
-			if ( s[i] == L'\n' )
+			if ( s[i] == U'\n' )
 			{
 				// If we encounter a newline character, we break the string there
 				//
@@ -206,7 +196,7 @@ void FeTextPrimative::fit_string(
 			i--;
 			last_char = i - 1;
 			if ( last_char < 0 ) last_char = 0;
-			if ( s[last_char] == L' ' ) last_char--;
+			if ( s[last_char] == U' ' ) last_char--;
 		}
 		else
 		{
@@ -222,21 +212,20 @@ void FeTextPrimative::setString( const std::string &t )
 {
 	//
 	// UTF-8 character encoding is assumed.
-	// Need to convert to UTF-32 before giving string to SFML
+	// Need to convert to UTF-32 before giving string to FeTextDrawable
 	//
-	std::basic_string<sf::Uint32> tmp;
-	sf::Utf8::toUtf32( t.begin(), t.end(), std::back_inserter( tmp ));
+	std::u32string tmp = FeUtf::utf8_to_utf32( t );
 
 	// We need to add one trailing space to the string
 	// for the word wrap function to work properly
 	//
-	std::fill_n( back_inserter( tmp ), 1, L' ' );
+	tmp.push_back( U' ' );
 
 	setString( tmp );
 }
 
-sf::Vector2f FeTextPrimative::setString(
-			const std::basic_string<sf::Uint32> &t,
+FeVector2f FeTextPrimative::setString(
+			const std::u32string &t,
 			int position )
 {
 	//
@@ -251,7 +240,7 @@ sf::Vector2f FeTextPrimative::setString(
 	if ( m_texts.size() > 1 )
 		m_texts.resize( 1 );
 
-	const sf::Font *font = getFont();
+	const FeFont *font = getFont();
 
 	//
 	// We cut the first line of text here
@@ -280,9 +269,9 @@ sf::Vector2f FeTextPrimative::setString(
 		//
 		// Calculate the number of lines we can fit in our RectShape
 		//
-		sf::FloatRect rectSize = m_bgRect.getLocalBounds();
+		FeFloatRect rectSize = m_bgRect.getLocalBounds();
 
-		const sf::Glyph *glyph = &font->getGlyph( L'X', m_texts[0].getCharacterSize(), false );
+		const FeGlyph *glyph = &font->getGlyph( U'X', m_texts[0].getCharacterSize(), false );
 		float glyphSize = glyph->bounds.height * m_texts[0].getScale().y;
 
 		int spacing = getLineSpacingFactored( font, floorf( m_texts[0].getCharacterSize() * m_texts[0].getScale().y ));
@@ -324,10 +313,10 @@ sf::Vector2f FeTextPrimative::setString(
 		int kerning = font->getKerning( m_texts[0].getString()[std::max( 0, disp_cpos - 1 )],
 							            m_texts[0].getString()[disp_cpos],
 							            m_texts[0].getCharacterSize() ) * m_texts[0].getScale().x;
-		return m_texts[0].findCharacterPos( disp_cpos ) + sf::Vector2f( kerning, 0.0 );
+		return m_texts[0].findCharacterPos( disp_cpos ) + FeVector2f( kerning, 0.0 );
 	}
 	else
-		return sf::Vector2f( 0, 0 );
+		return FeVector2f( 0, 0 );
 }
 
 void FeTextPrimative::set_positions() const
@@ -336,19 +325,19 @@ void FeTextPrimative::set_positions() const
 	float spacing = charSize;
 	int glyphSize = getGlyphSize();
 
-	const sf::Font *font = getFont();
+	const FeFont *font = getFont();
 	int margin = ( m_margin < 0 ) ? floorf( font->getLineSpacing( charSize ) / 2.0 ) : m_margin;
 	spacing = getLineSpacingFactored( font, spacing );
 
-	sf::Vector2f rectPos = m_bgRect.getPosition();
-	sf::FloatRect rectSize = m_bgRect.getLocalBounds();
+	FeVector2f rectPos = m_bgRect.getPosition();
+	FeFloatRect rectSize = m_bgRect.getLocalBounds();
 
 	for ( int i=0; i < (int)m_texts.size(); i++ )
 	{
-		sf::Vector2f textPos;
+		FeVector2f textPos;
 
 		// we need to account for the scaling that we have applied to our text...
-		sf::FloatRect textSize = m_texts[i].getLocalBounds();
+		FeFloatRect textSize = m_texts[i].getLocalBounds();
 		textSize.width *= m_texts[i].getScale().x;
 		textSize.height *= m_texts[i].getScale().y;
 		textSize.left *= m_texts[i].getScale().x;
@@ -379,7 +368,7 @@ void FeTextPrimative::set_positions() const
 		if ( m_align & Left ) textPos.x += margin;
 		if ( m_align & Right ) textPos.x -= margin;
 
-		sf::Transform trans;
+		FeTransform trans;
 		trans.rotate( m_bgRect.getRotation(), rectPos.x, rectPos.y );
 		m_texts[i].setPosition( trans.transformPoint( textPos ) );
 		m_texts[i].setRotation( m_bgRect.getRotation() );
@@ -394,7 +383,7 @@ int FeTextPrimative::getActualWidth()
 
 	for ( unsigned int i=0; i < m_texts.size(); i++ )
 	{
-		sf::FloatRect textSize = m_texts[i].getLocalBounds();
+		FeFloatRect textSize = m_texts[i].getLocalBounds();
 		textSize.width = ceilf( textSize.width * m_texts[i].getScale().x );
 
 		if ( textSize.width > w )
@@ -404,7 +393,7 @@ int FeTextPrimative::getActualWidth()
 	return (int)w;
 }
 
-void FeTextPrimative::setFont( const sf::Font &font )
+void FeTextPrimative::setFont( const FeFont &font )
 {
 	for ( unsigned int i=0; i < m_texts.size(); i++ )
 		m_texts[i].setFont( font );
@@ -412,7 +401,7 @@ void FeTextPrimative::setFont( const sf::Font &font )
 	m_needs_pos_set = true;
 }
 
-const sf::Font *FeTextPrimative::getFont() const
+const FeFont *FeTextPrimative::getFont() const
 {
 	return m_texts[0].getFont();
 }
@@ -432,31 +421,23 @@ unsigned int FeTextPrimative::getCharacterSize() const
 
 unsigned int FeTextPrimative::getGlyphSize() const
 {
-	const sf::Font *font = getFont();
+	const FeFont *font = getFont();
 	const int charSize = m_texts[0].getCharacterSize();
-	const sf::Glyph *glyph = &font->getGlyph( L'X', charSize, false );
+	const FeGlyph *glyph = &font->getGlyph( U'X', charSize, false );
 	return floorf(glyph->bounds.height * m_texts[0].getScale().y);
 }
 
 void FeTextPrimative::setCharacterSpacing( float factor )
 {
-// setLetterSpacing() only available as of SFML 2.5
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 5, 0 ))
 	for ( unsigned int i=0; i < m_texts.size(); i++ )
 		m_texts[i].setLetterSpacing( factor );
 
 	m_needs_pos_set = true;
-#endif
 }
 
 float FeTextPrimative::getCharacterSpacing() const
 {
-// getLetterSpacing() only available as of SFML 2.5
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 5, 0 ))
 	return m_texts[0].getLetterSpacing();
-#else
-	return 1.f;
-#endif
 }
 
 void FeTextPrimative::setLineSpacing( float factor )
@@ -470,28 +451,28 @@ float FeTextPrimative::getLineSpacing() const
 	return m_line_spacing;
 }
 
-int FeTextPrimative::getLineSpacingFactored( const sf::Font *font, int charsize ) const
+int FeTextPrimative::getLineSpacingFactored( const FeFont *font, int charsize ) const
 {
 	return std::max( 1, (int)ceilf( font->getLineSpacing( charsize ) * m_line_spacing ));
 }
 
-const sf::Vector2f &FeTextPrimative::getPosition() const
+const FeVector2f &FeTextPrimative::getPosition() const
 {
 	return m_bgRect.getPosition();
 }
 
-const sf::Vector2f &FeTextPrimative::getSize() const
+const FeVector2f &FeTextPrimative::getSize() const
 {
 	return m_bgRect.getSize();
 }
 
-void FeTextPrimative::setPosition( const sf::Vector2f &p )
+void FeTextPrimative::setPosition( const FeVector2f &p )
 {
 	m_bgRect.setPosition( p );
 	m_needs_pos_set = true;
 }
 
-void FeTextPrimative::setSize( const sf::Vector2f &s )
+void FeTextPrimative::setSize( const FeVector2f &s )
 {
 	m_bgRect.setSize( s );
 	m_needs_pos_set = true;
@@ -514,7 +495,7 @@ void FeTextPrimative::setStyle( int s )
 		m_texts[i].setStyle( s );
 }
 
-void FeTextPrimative::setOutlineColor( const sf::Color &c )
+void FeTextPrimative::setOutlineColor( const FeColor &c )
 {
 	m_bgRect.setOutlineColor( c );
 }
@@ -570,7 +551,7 @@ int FeTextPrimative::getMargin()
 	return m_margin;
 }
 
-void FeTextPrimative::setTextScale( const sf::Vector2f &s )
+void FeTextPrimative::setTextScale( const FeVector2f &s )
 {
 	for ( unsigned int i=0; i < m_texts.size(); i++ )
 		m_texts[i].setScale( s );
@@ -578,7 +559,7 @@ void FeTextPrimative::setTextScale( const sf::Vector2f &s )
 	m_needs_pos_set = true;
 }
 
-const sf::Vector2f &FeTextPrimative::getTextScale() const
+const FeVector2f &FeTextPrimative::getTextScale() const
 {
 		return m_texts[0].getScale();
 }
@@ -595,13 +576,13 @@ const char *FeTextPrimative::getStringWrapped()
 
 	for ( unsigned int i=0; i < m_texts.size(); i++ )
 	{
-		str += m_texts[i].getString();
+		str += FeUtf::utf32_to_utf8( m_texts[i].getString() );
 		str += "\n";
 	}
 	return str.c_str();
 }
 
-void FeTextPrimative::draw( sf::RenderTarget &target, sf::RenderStates states ) const
+void FeTextPrimative::draw( FeRenderTarget &target, FeRenderStates states ) const
 {
 	if ( m_needs_pos_set )
 		set_positions();

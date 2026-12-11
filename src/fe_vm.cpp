@@ -373,7 +373,7 @@ void FeVM::set_overlay( FeOverlay *feo )
 	m_overlay = feo;
 }
 
-bool FeVM::poll_command( FeInputMap::Command &c, sf::Event &ev, bool &from_ui )
+bool FeVM::poll_command( FeInputMap::Command &c, FeEvent &ev, bool &from_ui )
 {
 	from_ui=false;
 
@@ -381,7 +381,7 @@ bool FeVM::poll_command( FeInputMap::Command &c, sf::Event &ev, bool &from_ui )
 	{
 		c = (FeInputMap::Command)m_posted_commands.front();
 		m_posted_commands.pop();
-		ev.type = sf::Event::Count;
+		ev.type = FeEvent::Count;
 
 		return true;
 	}
@@ -410,7 +410,7 @@ void FeVM::clear()
 {
 	FePresent::clear();
 
-	m_last_ui_cmd = sf::Time();
+	m_last_ui_cmd = FeTime();
 	m_ticks.clear();
 	m_trans.clear();
 	m_sig_handlers.clear();
@@ -556,7 +556,7 @@ bool FeVM::on_new_layout()
 		.Const( _SC("ScreenSaverActive"), ( ps == FeSettings::ScreenSaver_Showing ) )
 		.Const( _SC("IntroActive"), ( ps == FeSettings::Intro_Showing ) )
 		.Const( _SC("OS"), get_OS_string() )
-		.Const( _SC("ShadersAvailable"), sf::Shader::isAvailable() )
+		.Const( _SC("ShadersAvailable"), FeShaderProgram::isAvailable() )
 		.Const( _SC("FeConfigDirectory"), m_feSettings->get_config_dir().c_str() )
 #ifdef DATA_PATH
 		.Const( _SC("FeDataDirectory"), DATA_PATH )
@@ -566,10 +566,10 @@ bool FeVM::on_new_layout()
 		.Const( _SC("Language"), m_feSettings->get_info( FeSettings::Language ).c_str() )
 
 		.Enum( _SC("Style"), Enumeration()
-			.Const( _SC("Regular"), sf::Text::Regular )
-			.Const( _SC("Bold"), sf::Text::Bold )
-			.Const( _SC("Italic"), sf::Text::Italic )
-			.Const( _SC("Underlined"), sf::Text::Underlined )
+			.Const( _SC("Regular"), static_cast<int>(FeTextDrawable::Regular) )
+			.Const( _SC("Bold"), static_cast<int>(FeTextDrawable::Bold) )
+			.Const( _SC("Italic"), static_cast<int>(FeTextDrawable::Italic) )
+			.Const( _SC("Underlined"), static_cast<int>(FeTextDrawable::Underlined) )
 			)
 		.Enum( _SC("Align"), Enumeration()
 			.Const( _SC("Left"), FeTextPrimative::Left )
@@ -1228,7 +1228,7 @@ void FeVM::on_transition(
 
 	FeDebug() << "[Transition] type=" << transitionTypeStrings[t] << ", var=" << var << std::endl;
 
-	sf::Clock ttimer;
+	FeClock ttimer;
 
 	std::vector<FeCallback *> worklist( m_trans.size() );
 	for ( unsigned int i=0; i < m_trans.size(); i++ )
@@ -1287,20 +1287,14 @@ void FeVM::on_transition(
 			m_window.draw( *this );
 			m_window.display();
 
-#ifdef SFML_SYSTEM_LINUX
+#ifdef __linux__
 			//
-			// On SFML 2.2-2.3 Linux, I am getting flicker on a
-			// multi monitor setup during animated transitions.
 			// Processing window events between each draw fixes
-			// it.
+			// flicker during animated transitions on multi monitor setups.
 			//
-			// TODO: It is probably a good idea to do this for
-			// every platform... needs investigation.
-			//
-			sf::Event ev;
+			FeEvent ev;
 			while (m_window.pollEvent(ev))
 			{
-				//sf::sleep( sf::milliseconds( 10 ) );
 			}
 #endif
 		}
@@ -1566,7 +1560,7 @@ public:
 			.Const( _SC("FeVersion"), FE_VERSION)
 			.Const( _SC("FeVersionNum"), FE_VERSION_NUM)
 			.Const( _SC("OS"), get_OS_string() )
-			.Const( _SC("ShadersAvailable"), sf::Shader::isAvailable() )
+			.Const( _SC("ShadersAvailable"), FeShaderProgram::isAvailable() )
 			.Enum( _SC("PathTest"), Sqrat::Enumeration()
 				.Const( "IsFile", FeVM::IsFile )
 				.Const( "IsDirectory", FeVM::IsDirectory )
@@ -2214,13 +2208,11 @@ bool FeVM::cb_get_input_state( const char *input )
 	HSQUIRRELVM vm = Sqrat::DefaultVM::Get();
 	FeVM *fev = (FeVM *)sq_getforeignptr( vm );
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ))
 	//
-	// Only test input when frontend has focus (this test only available as of SFML 2.2)
+	// Only test input when frontend has focus
 	//
 	if ( !fev->m_window.hasFocus() )
 		return false;
-#endif
 
 	//
 	// First test if a command has been provided
@@ -2702,13 +2694,13 @@ void FeVM::init_with_default_layout()
 		m_layoutSize.x, m_layoutSize.y );
 
 	img->setTrigger( EndNavigation );
-	img->setColor( sf::Color( 100, 100, 100, 180 ) );
+	img->setColor( FeColor( 100, 100, 100, 180 ) );
 
 	FeListBox *lbs = cb_add_listbox( 2, 2, m_layoutSize.x, m_layoutSize.y );
-	lbs->setColor( sf::Color::Black );
-	lbs->setSelColor( sf::Color::Black );
-	lbs->setSelBgColor( sf::Color::Transparent );
+	lbs->setColor( FeColor::Black );
+	lbs->setSelColor( FeColor::Black );
+	lbs->setSelBgColor( FeColor::Transparent );
 
 	FeListBox *lb = cb_add_listbox( 0, 0, m_layoutSize.x, m_layoutSize.y );
-	lb->setSelBgColor( sf::Color( 0, 0, 255, 100 ) );
+	lb->setSelBgColor( FeColor( 0, 0, 255, 100 ) );
 }
