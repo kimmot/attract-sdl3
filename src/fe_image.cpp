@@ -327,8 +327,7 @@ bool FeTextureContainer::load_with_ffmpeg(
 		}
 
 		m_movie = new FeMedia( FeMedia::AudioVideo );
-		// TODO(Phase 5): pass &m_texture once FeMedia::open() takes FeTexture*
-		res = m_movie->open( path, filename );
+		res = m_movie->open( path, filename, &m_texture );
 	}
 	else
 	{
@@ -345,8 +344,7 @@ bool FeTextureContainer::load_with_ffmpeg(
 		}
 
 		m_movie = new FeMedia( FeMedia::AudioVideo );
-		// TODO(Phase 5): pass &m_texture once FeMedia::open() takes FeTexture*
-		res = m_movie->open( "", loaded_name );
+		res = m_movie->open( "", loaded_name, &m_texture );
 	}
 
 	if ( !res )

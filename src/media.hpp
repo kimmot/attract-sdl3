@@ -23,20 +23,17 @@
 #ifndef MEDIA_HPP
 #define MEDIA_HPP
 
-#include <Audio/SoundStream.hpp>
+#include "fe_audio.hpp"
+#include "fe_time.hpp"
 #include <vector>
 #include <string>
 
 class FeMediaImp;
 class FeAudioImp;
 class FeVideoImp;
+class FeTexture;
 
-namespace sf
-{
-	class Texture;
-};
-
-class FeMedia : private sf::SoundStream
+class FeMedia : private FeAudioStreamer
 {
 friend class FeVideoImp;
 
@@ -53,16 +50,16 @@ public:
 
 	bool open( const std::string &archive,
 			const std::string &name,
-			sf::Texture *out_texture=NULL );
+			FeTexture *out_texture=NULL );
 
-	using sf::SoundStream::setPosition;
-	using sf::SoundStream::getPosition;
-	using sf::SoundStream::setPitch;
-	using sf::SoundStream::getPitch;
-	using sf::SoundStream::getStatus;
-	using sf::SoundStream::setLoop;
-	using sf::SoundStream::getLoop;
-	using sf::SoundSource::release_audio;
+	using FeAudioStreamer::setPosition;
+	using FeAudioStreamer::getPosition;
+	using FeAudioStreamer::setPitch;
+	using FeAudioStreamer::getPitch;
+	using FeAudioStreamer::getStatus;
+	using FeAudioStreamer::setLoop;
+	using FeAudioStreamer::getLoop;
+	using FeAudioStreamer::release_audio;
 
 	void play();
 	void stop();
@@ -80,8 +77,8 @@ public:
 	bool is_multiframe() const;
 	float get_aspect_ratio() const;
 
-	sf::Time get_video_time();
-	sf::Time get_duration() const;
+	FeTime get_video_time();
+	FeTime get_duration() const;
 
 	const char *get_metadata( const char *tag );
 
@@ -102,8 +99,8 @@ public:
 protected:
 	// overrides from base class
 	//
-	bool onGetData( Chunk &data );
-	void onSeek( sf::Time timeOffset );
+	bool onGetData( Chunk &data ) override;
+	void onSeek( FeTime timeOffset ) override;
 
 	bool read_packet();
 	bool end_of_file();

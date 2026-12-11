@@ -42,9 +42,7 @@
 #include <curl/curl.h>
 #endif
 
-#ifndef NO_MOVIE
-#include <Audio/AudioDevice.hpp>
-#endif
+#include "fe_audio.hpp"
 
 #ifdef __ANDROID__
 #include "fe_util_android.hpp"
@@ -148,9 +146,7 @@ int main(int argc, char *argv[])
 	//
 	// Set up music/sound playing objects
 	//
-#ifndef NO_MOVIE
-	sf::AudioDevice audio_device;
-#endif
+	FeAudioDevice audio_device;
 	FeSoundSystem soundsys( &feSettings );
 
 	soundsys.update_volumes();

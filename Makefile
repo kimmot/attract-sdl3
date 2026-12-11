@@ -150,6 +150,7 @@ _DEP =\
 	fe_present.hpp \
 	sprite.hpp \
 	fe_image.hpp \
+	fe_audio.hpp \
 	fe_sound.hpp \
 	fe_shader.hpp \
 	fe_overlay.hpp \
@@ -187,6 +188,7 @@ _OBJ =\
 	fe_present.o \
 	sprite.o \
 	fe_image.o \
+	fe_audio.o \
 	fe_sound.o \
 	fe_shader.o \
 	fe_overlay.o \
@@ -360,9 +362,6 @@ else
 
  _DEP += media.hpp
  _OBJ += media.o
-
- # Temporary include path until Phase 5 migrates media.hpp to SDL_AudioStream and deletes extlibs/audio
- CPPFLAGS += -I$(EXTLIBS_DIR)/audio/include
 endif
 
 CPPFLAGS += -D__STDC_CONSTANT_MACROS

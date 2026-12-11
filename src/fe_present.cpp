@@ -37,7 +37,7 @@
 #include <SDL3/SDL.h>
 
 #ifndef NO_MOVIE
-#include <Audio/AudioDevice.hpp>
+#include "fe_audio.hpp"
 #endif
 
 FeFontContainer::FeFontContainer()
@@ -1163,39 +1163,32 @@ void FePresent::pre_run()
 	set_video_play_state( false );
 
 #ifndef NO_MOVIE
-	//
-	// Release all the openAL buffers, contexts and devices so that we don't block
-	// the emulator from accessing the system's sound
-	//
 	for ( std::vector<FeBaseTextureContainer *>::iterator itm=m_texturePool.begin();
 				itm != m_texturePool.end(); ++itm )
 		(*itm)->release_audio( true );
+#endif
 
 	for ( std::vector<FeSound *>::iterator its=m_sounds.begin();
 				its != m_sounds.end(); ++its )
 		(*its)->release_audio( true );
 
-	sf::AudioDevice::release_audio( true );
-#endif
+	FeAudioDevice::release_audio( true );
 }
 
 void FePresent::post_run()
 {
 	std::vector<FeSound *>::iterator its;
 
-#ifndef NO_MOVIE
-	//
-	// Re-establish openAL stuff now that we are back from the emulator
-	//
-	sf::AudioDevice::release_audio( false );
+	FeAudioDevice::release_audio( false );
 
+#ifndef NO_MOVIE
 	for ( std::vector<FeBaseTextureContainer *>::iterator itm=m_texturePool.begin();
 				itm != m_texturePool.end(); ++itm )
 		(*itm)->release_audio( false );
+#endif
 
 	for ( its=m_sounds.begin(); its != m_sounds.end(); ++its )
 		(*its)->release_audio( false );
-#endif
 
 	for ( std::vector<FeBaseTextureContainer *>::iterator itm=m_texturePool.begin();
 				itm != m_texturePool.end(); ++itm )

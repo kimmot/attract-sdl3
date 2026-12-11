@@ -24,7 +24,7 @@
 #include "zip.hpp"
 #include "fe_base.hpp"
 #include "fe_file.hpp"
-#include <SFML/Graphics.hpp>
+#include "fe_graphics.hpp"
 
 extern "C"
 {
@@ -154,13 +154,13 @@ class FeAudioImp : public FeBaseStream
 {
 public:
 	SwrContext *resample_ctx;
-	sf::Int16 *audio_buff;
+	int16_t *audio_buff;
 	std::recursive_mutex audio_buff_mutex;
 
 	FeAudioImp();
 	~FeAudioImp();
 
-	bool process_frame( AVFrame *frame, sf::SoundStream::Chunk &data, int &offset );
+	bool process_frame( AVFrame *frame, FeAudioStreamer::Chunk &data, int &offset );
 };
 
 //
@@ -171,12 +171,12 @@ class FeVideoImp : public FeBaseStream
 private:
 	//
 	// Video decoding and colour conversion runs on a dedicated thread.
-	// Loading the result into an sf::Texture and displaying it is done
+	// Loading the result into an FeTexture and displaying it is done
 	// on the main thread.
 	//
 	std::thread m_video_thread;
 	FeMedia *m_parent;
-	sf::Uint8 *rgba_buffer[4];
+	uint8_t *rgba_buffer[4];
 	int rgba_linesize[4];
 
 #if FE_HWACCEL
@@ -186,19 +186,19 @@ private:
 
 public:
 	std::atomic<bool> run_video_thread;
-	sf::Time time_base;
-	sf::Time max_sleep;
-	sf::Clock video_timer;
-	sf::Texture *display_texture;
+	FeTime time_base;
+	FeTime max_sleep;
+	FeClock video_timer;
+	FeTexture *display_texture;
 	int disptex_width;
 	int disptex_height;
 
 	//
 	// The video thread sets display_frame when the next image frame is decoded.
-	// The main thread then copies the image into the corresponding sf::Texture.
+	// The main thread then copies the image into the corresponding FeTexture.
 	//
 	std::recursive_mutex image_swap_mutex;
-	sf::Uint8 *display_frame;
+	uint8_t *display_frame;
 
 	FeVideoImp( FeMedia *parent );
 	~FeVideoImp();
@@ -228,7 +228,7 @@ void FeMediaImp::close()
 	if (m_io_ctx)
 	{
 		if ( m_io_ctx->opaque )
-			delete (sf::InputStream *)(m_io_ctx->opaque);
+			delete (FeInputStream *)(m_io_ctx->opaque);
 
 		av_free( m_io_ctx->buffer );
 		av_free( m_io_ctx );
@@ -322,7 +322,7 @@ FeAudioImp::~FeAudioImp()
 	}
 }
 
-bool FeAudioImp::process_frame( AVFrame *frame, sf::SoundStream::Chunk &data, int &offset )
+bool FeAudioImp::process_frame( AVFrame *frame, FeAudioStreamer::Chunk &data, int &offset )
 {
 #if HAVE_CH_LAYOUT
 	int nb_channels = codec_ctx->ch_layout.nb_channels;
@@ -341,8 +341,8 @@ bool FeAudioImp::process_frame( AVFrame *frame, sf::SoundStream::Chunk &data, in
 		std::lock_guard<std::recursive_mutex> l( audio_buff_mutex );
 
 		memcpy( (audio_buff + offset), frame->data[0], data_size );
-		offset += data_size / sizeof( sf::Int16 );
-		data.sampleCount += data_size / sizeof(sf::Int16);
+		offset += data_size / sizeof( int16_t );
+		data.sampleCount += data_size / sizeof( int16_t );
 		data.samples = audio_buff;
 	}
 	else
@@ -614,7 +614,7 @@ void FeVideoImp::video_thread()
 	int64_t prev_duration = 0;
 	SwsContext *sws_ctx = NULL;
 
-	sf::Time wait_time;
+	FeTime wait_time;
 
 	if (!rgba_buffer[0])
 	{
@@ -632,9 +632,9 @@ void FeVideoImp::video_thread()
 		// so we flag the video to be restarted on the next tick.
 		// This prevents displaying only keyframes for several seconds on wake.
 		//
-		if ( wait_time < sf::seconds( -5.0f ) )
+		if ( wait_time < fe_seconds( -5.0f ) )
 		{
-			wait_time = sf::seconds( 0 );
+			wait_time = fe_seconds( 0 );
 			far_behind = true;
 			run_video_thread = false;
 		}
@@ -644,7 +644,7 @@ void FeVideoImp::video_thread()
 		//
 		if ( detached_frame )
 		{
-			wait_time = (sf::Int64)detached_frame->pts * time_base
+			wait_time = (int64_t)detached_frame->pts * time_base
 					- m_parent->get_video_time();
 
 			if ( wait_time < max_sleep )
@@ -661,12 +661,12 @@ void FeVideoImp::video_thread()
 					set_avdiscard_from_qscore( codec_ctx, qscore );
 					degrading = true;
 				}
-				else if ( wait_time >= sf::Time::Zero )
+				else if ( wait_time >= FeTime::Zero )
 				{
 					//
 					// We are ahead and can sleep until presentation time
 					//
-					sf::sleep( wait_time );
+					fe_sleep( wait_time );
 					degrading = false;
 
 				}
@@ -812,7 +812,7 @@ void FeVideoImp::video_thread()
 				//
 				// full frame queue and nothing to display yet, so sleep
 				//
-				sf::sleep( max_sleep );
+				fe_sleep( max_sleep );
 			}
 		}
 	}
@@ -846,7 +846,7 @@ the_end:
 }
 
 FeMedia::FeMedia( Type t )
-	: sf::SoundStream(),
+	: FeAudioStreamer(),
 	m_audio( NULL ),
 	m_video( NULL ),
 	m_aspect_ratio( 1.0 )
@@ -861,7 +861,7 @@ FeMedia::~FeMedia()
 	delete m_imp;
 }
 
-sf::Time FeMedia::get_video_time()
+FeTime FeMedia::get_video_time()
 {
 	//
 	// TODO: would like to sync movie time to audio, however using
@@ -870,7 +870,7 @@ sf::Time FeMedia::get_video_time()
 	if ( m_video )
 		return m_video->video_timer.getElapsedTime();
 	else
-		return sf::Time::Zero;
+		return FeTime::Zero;
 }
 
 void FeMedia::play()
@@ -879,13 +879,13 @@ void FeMedia::play()
 		m_video->play();
 
 	if ( m_audio )
-		sf::SoundStream::play();
+		FeAudioStreamer::play();
 }
 
 void FeMedia::signal_stop()
 {
 	if ( m_audio )
-		sf::SoundStream::signal_stop();
+		FeAudioStreamer::signal_stop();
 
 	if ( m_video )
 		m_video->signal_stop();
@@ -895,7 +895,7 @@ void FeMedia::stop()
 {
 	if ( m_audio )
 	{
-		sf::SoundStream::stop();
+		FeAudioStreamer::stop();
 		m_audio->stop();
 
 		av_seek_frame( m_imp->m_format_ctx, m_audio->stream_id, 0,
@@ -944,7 +944,7 @@ bool FeMedia::is_playing()
 	if ((m_video) && (!m_video->at_end))
 		return (m_video->run_video_thread);
 
-	return ((m_audio) && (sf::SoundStream::getStatus() == sf::SoundStream::Playing));
+	return ((m_audio) && (FeAudioStreamer::getStatus() == FeAudioStreamer::Playing));
 }
 
 void FeMedia::setVolume(float volume)
@@ -958,14 +958,14 @@ void FeMedia::setVolume(float volume)
 		m_audio->codec_ctx->skip_frame = d;
 	}
 
-	sf::SoundStream::setVolume( volume );
+	FeAudioStreamer::setVolume( volume );
 }
 
 int fe_media_read( void *opaque, uint8_t *buff, int buff_size )
 {
-	sf::InputStream *z = (sf::InputStream *)opaque;
+	FeInputStream *z = (FeInputStream *)opaque;
 
-	sf::Int64 bytes_read = z->read( buff, buff_size );
+	int64_t bytes_read = z->read( buff, buff_size );
 
 	if ( bytes_read == 0 )
 		return AVERROR_EOF;
@@ -976,7 +976,7 @@ int fe_media_read( void *opaque, uint8_t *buff, int buff_size )
 // whence: SEEK_SET, SEEK_CUR, SEEK_END, and AVSEEK_SIZE
 int64_t fe_media_seek( void *opaque, int64_t offset, int whence )
 {
-	sf::InputStream *z = (sf::InputStream *)opaque;
+	FeInputStream *z = (FeInputStream *)opaque;
 
 	switch ( whence )
 	{
@@ -996,11 +996,11 @@ int64_t fe_media_seek( void *opaque, int64_t offset, int whence )
 }
 
 bool FeMedia::open( const std::string &archive,
-	const std::string &name, sf::Texture *outt )
+	const std::string &name, FeTexture *outt )
 {
 	close();
 
-	sf::InputStream *s = NULL;
+	FeInputStream *s = NULL;
 
 	if ( !archive.empty() )
 	{
@@ -1017,12 +1017,12 @@ bool FeMedia::open( const std::string &archive,
 			}
 			else
 			{
-				delete s;
+				delete z;
 				return false;
 			}
 		}
 
-		s = (sf::InputStream *)z;
+		s = (FeInputStream *)z;
 	}
 	else
 		s = new FeFileInputStream( name );
@@ -1091,7 +1091,7 @@ bool FeMedia::open( const std::string &archive,
 				// TODO: Fix buffer sizing, we allocate way
 				// more than we use
 				//
-				m_audio->audio_buff = (sf::Int16 *)av_malloc(
+				m_audio->audio_buff = (int16_t *)av_malloc(
 					MAX_AUDIO_FRAME_SIZE
 					+ AV_INPUT_BUFFER_PADDING_SIZE
 					+ codec_ctx->sample_rate );
@@ -1102,11 +1102,11 @@ bool FeMedia::open( const std::string &archive,
 				int nb_channels = codec_ctx->channels;
 #endif
 
-				sf::SoundStream::initialize(
+				FeAudioStreamer::initialize(
 					nb_channels,
 					codec_ctx->sample_rate );
 
-				sf::SoundStream::setLoop( false );
+				FeAudioStreamer::setLoop( false );
 			}
 		}
 	}
@@ -1187,10 +1187,10 @@ bool FeMedia::open( const std::string &archive,
 				m_video->codec_ctx = codec_ctx;
 
 				m_video->codec = dec;
-				m_video->time_base = sf::seconds(
+				m_video->time_base = fe_seconds(
 						av_q2d(m_imp->m_format_ctx->streams[stream_id]->time_base) );
 
-				m_video->max_sleep = sf::seconds( 0.5 / av_q2d(m_imp->m_format_ctx->streams[stream_id]->r_frame_rate));
+				m_video->max_sleep = fe_seconds( 0.5 / av_q2d(m_imp->m_format_ctx->streams[stream_id]->r_frame_rate));
 
 				if ( codec_ctx->sample_aspect_ratio.num != 0 )
 					m_aspect_ratio = av_q2d( codec_ctx->sample_aspect_ratio );
@@ -1202,7 +1202,7 @@ bool FeMedia::open( const std::string &archive,
 				m_video->disptex_height = codec_ctx->height;
 
 				m_video->display_texture = outt;
-				if ( outt->getSize() != sf::Vector2u( m_video->disptex_width, m_video->disptex_height ) )
+				if ( outt && ( outt->getSize() != FeVector2u( m_video->disptex_width, m_video->disptex_height ) ) )
 					m_video->display_texture->create( m_video->disptex_width, m_video->disptex_height );
 
 				m_video->init_rgba_buffer();
@@ -1259,7 +1259,7 @@ bool FeMedia::tick()
 	if ( m_video )
 	{
 		std::lock_guard<std::recursive_mutex> l( m_video->image_swap_mutex );
-		if ( m_video->display_frame )
+		if ( m_video->display_frame && m_video->display_texture )
 		{
 			m_video->display_texture->update( m_video->display_frame );
 			m_video->display_frame = NULL;
@@ -1343,7 +1343,7 @@ bool FeMedia::onGetData( Chunk &data )
 	return true;
 }
 
-void FeMedia::onSeek( sf::Time timeOffset )
+void FeMedia::onSeek( FeTime timeOffset )
 {
 	// Not implemented
 }
@@ -1391,16 +1391,16 @@ float FeMedia::get_aspect_ratio() const
 	return m_aspect_ratio;
 }
 
-sf::Time FeMedia::get_duration() const
+FeTime FeMedia::get_duration() const
 {
 	if ( m_video && m_imp->m_format_ctx )
 	{
-		return sf::seconds(
+		return fe_seconds(
 				av_q2d( m_imp->m_format_ctx->streams[m_video->stream_id]->time_base ) *
 							m_imp->m_format_ctx->streams[ m_video->stream_id ]->duration );
 	}
 
-	return sf::Time::Zero;
+	return FeTime::Zero;
 }
 
 const char *FeMedia::get_metadata( const char *tag )

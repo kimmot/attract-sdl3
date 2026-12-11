@@ -28,6 +28,162 @@
 #include "zip.hpp"
 #include <iostream>
 #include <cstring>
+#include <algorithm>
+
+#ifdef NO_MOVIE
+FeWavStream::FeWavStream()
+	: m_pcm_data( nullptr ),
+	m_pcm_samples( 0 ),
+	m_pcm_pos( 0 ),
+	m_channel_count( 0 ),
+	m_sample_rate( 0 )
+{
+}
+
+FeWavStream::~FeWavStream()
+{
+	FeAudioStreamer::stop();
+	clear_pcm();
+}
+
+void FeWavStream::clear_pcm()
+{
+	if ( m_pcm_data )
+	{
+		SDL_free( m_pcm_data );
+		m_pcm_data = nullptr;
+	}
+	m_pcm_samples = 0;
+	m_pcm_pos = 0;
+	m_channel_count = 0;
+	m_sample_rate = 0;
+}
+
+bool FeWavStream::openFromStream( FeInputStream &stream )
+{
+	FeAudioStreamer::stop();
+	clear_pcm();
+
+	int64_t size = stream.getSize();
+	if ( size <= 0 )
+		return false;
+
+	std::vector<uint8_t> raw( static_cast<size_t>( size ) );
+	stream.seek( 0 );
+	int64_t total_read = 0;
+	while ( total_read < size )
+	{
+		int64_t r = stream.read( raw.data() + total_read, size - total_read );
+		if ( r <= 0 )
+			break;
+		total_read += r;
+	}
+
+	if ( total_read <= 0 )
+		return false;
+
+	SDL_IOStream *io = SDL_IOFromConstMem( raw.data(), static_cast<size_t>( total_read ) );
+	if ( !io )
+		return false;
+
+	SDL_AudioSpec spec{};
+	Uint8 *wav_buf = nullptr;
+	Uint32 wav_len = 0;
+	if ( !SDL_LoadWAV_IO( io, true, &spec, &wav_buf, &wav_len ) )
+		return false;
+
+	if ( spec.format != SDL_AUDIO_S16 )
+	{
+		SDL_AudioSpec dst_spec = spec;
+		dst_spec.format = SDL_AUDIO_S16;
+
+		Uint8 *converted_buf = nullptr;
+		int converted_len = 0;
+		bool ok = SDL_ConvertAudioSamples(
+			&spec, wav_buf, static_cast<int>( wav_len ),
+			&dst_spec, &converted_buf, &converted_len );
+
+		SDL_free( wav_buf );
+		if ( !ok || !converted_buf || converted_len <= 0 )
+		{
+			if ( converted_buf )
+				SDL_free( converted_buf );
+			return false;
+		}
+
+		m_pcm_data = reinterpret_cast<int16_t *>( converted_buf );
+		m_pcm_samples = static_cast<size_t>( converted_len ) / sizeof( int16_t );
+	}
+	else
+	{
+		m_pcm_data = reinterpret_cast<int16_t *>( wav_buf );
+		m_pcm_samples = static_cast<size_t>( wav_len ) / sizeof( int16_t );
+	}
+
+	m_channel_count = static_cast<unsigned int>( spec.channels );
+	m_sample_rate = static_cast<unsigned int>( spec.freq );
+	m_pcm_pos = 0;
+
+	initialize( m_channel_count, m_sample_rate );
+	return true;
+}
+
+void FeWavStream::stop()
+{
+	FeAudioStreamer::stop();
+	m_pcm_pos = 0;
+}
+
+FeTime FeWavStream::get_duration() const
+{
+	if ( m_sample_rate == 0 || m_channel_count == 0 )
+		return FeTime::Zero;
+	double secs = static_cast<double>( m_pcm_samples )
+		/ ( static_cast<double>( m_sample_rate ) * static_cast<double>( m_channel_count ) );
+	return fe_seconds( static_cast<float>( secs ) );
+}
+
+FeTime FeWavStream::get_time() const
+{
+	if ( m_sample_rate == 0 || m_channel_count == 0 )
+		return FeTime::Zero;
+	double secs = static_cast<double>( m_pcm_pos )
+		/ ( static_cast<double>( m_sample_rate ) * static_cast<double>( m_channel_count ) );
+	return fe_seconds( static_cast<float>( secs ) );
+}
+
+bool FeWavStream::onGetData( Chunk &data )
+{
+	if ( !m_pcm_data || m_pcm_pos >= m_pcm_samples )
+		return false;
+
+	size_t chunk_samples = static_cast<size_t>( m_sample_rate ) * m_channel_count / 20; // ~50ms
+	if ( chunk_samples < 1024 )
+		chunk_samples = 1024;
+
+	size_t avail = m_pcm_samples - m_pcm_pos;
+	size_t count = std::min( chunk_samples, avail );
+
+	data.samples = m_pcm_data + m_pcm_pos;
+	data.sampleCount = count;
+	m_pcm_pos += count;
+	return true;
+}
+
+void FeWavStream::onSeek( FeTime timeOffset )
+{
+	if ( m_sample_rate == 0 || m_channel_count == 0 )
+	{
+		m_pcm_pos = 0;
+		return;
+	}
+
+	size_t frame_offset = static_cast<size_t>(
+		std::max( 0.0f, timeOffset.asSeconds() ) * static_cast<float>( m_sample_rate ) );
+	size_t sample_offset = frame_offset * m_channel_count;
+	m_pcm_pos = std::min( sample_offset, m_pcm_samples );
+}
+#endif
 
 FeSoundSystem::FeSoundSystem( FeSettings *fes )
 	: m_sound( false ),
@@ -130,9 +286,7 @@ void FeSound::release_audio( bool state )
 	if ( state )
 		set_playing( false );
 
-#ifndef NO_MOVIE
 	m_sound.release_audio( state );
-#endif
 }
 
 void FeSound::tick()
@@ -273,7 +427,7 @@ void FeSound::set_playing( bool flag )
 
 bool FeSound::get_playing()
 {
-	return ( m_sound.getStatus() == sf::SoundSource::Playing ) ? true : false;
+	return ( m_sound.getStatus() == FeAudioStreamer::Playing );
 }
 
 float FeSound::get_pitch()
@@ -313,26 +467,22 @@ float FeSound::get_z()
 
 void FeSound::set_x( float v )
 {
-	m_sound.setPosition( sf::Vector3f( v, get_y(), get_z() ) );
+	m_sound.setPosition( FeVector3f( v, get_y(), get_z() ) );
 }
 
 void FeSound::set_y( float v )
 {
-	m_sound.setPosition( sf::Vector3f( get_x(), v, get_z() ) );
+	m_sound.setPosition( FeVector3f( get_x(), v, get_z() ) );
 }
 
 void FeSound::set_z( float v )
 {
-	m_sound.setPosition( sf::Vector3f( get_x(), get_y(), v ) );
+	m_sound.setPosition( FeVector3f( get_x(), get_y(), v ) );
 }
 
 int FeSound::get_duration()
 {
-#ifndef NO_MOVIE
 	return m_sound.get_duration().asMilliseconds();
-#else
-	return 0;
-#endif
 }
 
 int FeSound::get_time()
@@ -340,7 +490,7 @@ int FeSound::get_time()
 #ifndef NO_MOVIE
 	return m_sound.get_video_time().asMilliseconds();
 #else
-	return 0;
+	return m_sound.get_time().asMilliseconds();
 #endif
 }
 

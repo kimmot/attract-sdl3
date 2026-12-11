@@ -24,8 +24,10 @@
 #define FE_SOUND_HPP
 
 #ifdef NO_MOVIE
-#include <SFML/Audio/Music.hpp>
+#include "fe_audio.hpp"
+#include "fe_file.hpp"
 #include "zip.hpp"
+#include <vector>
 #else
 #include "media.hpp"
 #endif
@@ -34,11 +36,34 @@
 #include "fe_input.hpp"
 
 class FeSettings;
+class FeInputStream;
 
-namespace sf
+#ifdef NO_MOVIE
+class FeWavStream : public FeAudioStreamer
 {
-	class InputStream;
+public:
+	FeWavStream();
+	~FeWavStream() override;
+
+	bool openFromStream( FeInputStream &stream );
+	void stop();
+	FeTime get_duration() const;
+	FeTime get_time() const;
+
+protected:
+	bool onGetData( Chunk &data ) override;
+	void onSeek( FeTime timeOffset ) override;
+
+private:
+	void clear_pcm();
+
+	int16_t *m_pcm_data;
+	size_t m_pcm_samples;
+	size_t m_pcm_pos;
+	unsigned int m_channel_count;
+	unsigned int m_sample_rate;
 };
+#endif
 
 class FeSound
 {
@@ -46,9 +71,9 @@ private:
 	FeSound( const FeSound & );
 	FeSound &operator=( const FeSound & );
 
-	sf::InputStream *m_stream;
+	FeInputStream *m_stream;
 #ifdef NO_MOVIE
-	sf::Music m_sound;
+	FeWavStream m_sound;
 #else
 	FeMedia m_sound;
 #endif
