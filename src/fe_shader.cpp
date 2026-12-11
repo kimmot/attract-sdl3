@@ -1,7 +1,7 @@
 /*
  *
  *  Attract-Mode frontend
- *  Copyright (C) 2014-2015 Andrew Mickelson
+ *  Copyright (C) 2014-2026 Andrew Mickelson
  *
  *  This file is part of Attract-Mode.
  *
@@ -24,41 +24,41 @@
 #include "fe_presentable.hpp"
 #include "fe_image.hpp"
 #include "fe_present.hpp"
-#include <iostream>
+#include <type_traits>
 
 FeShader::FeShader()
 	: m_type( Empty )
 {
 }
 
-bool FeShader::load( sf::InputStream &vert_shader,
-		sf::InputStream &frag_shader )
+bool FeShader::load( FeInputStream &vert_shader,
+		FeInputStream &frag_shader )
 {
 	// silently fail if shaders aren't available
-	if ( !sf::Shader::isAvailable() )
+	if ( !FeShaderProgram::isAvailable() )
 		return true;
 
 	m_type = VertexAndFragment;
 	return m_shader.loadFromStream( vert_shader, frag_shader );
 }
 
-bool FeShader::load( sf::InputStream &sh,
+bool FeShader::load( FeInputStream &sh,
 		Type t )
 {
 	// silently fail if shaders aren't available
-	if ( !sf::Shader::isAvailable() || ( t == Empty ) )
+	if ( !FeShaderProgram::isAvailable() || ( t == Empty ) )
 		return true;
 
 	m_type = t;
 	return m_shader.loadFromStream( sh,
-		(t == Fragment) ? sf::Shader::Fragment : sf::Shader::Vertex );
+		( t == Fragment ) ? FeShaderProgram::Fragment : FeShaderProgram::Vertex );
 }
 
 bool FeShader::load( const std::string &vert_shader,
 		const std::string &frag_shader )
 {
 	// silently fail if shaders aren't available
-	if ( !sf::Shader::isAvailable() )
+	if ( !FeShaderProgram::isAvailable() )
 		return true;
 
 	m_type = VertexAndFragment;
@@ -69,23 +69,19 @@ bool FeShader::load( const std::string &sh,
 		Type t )
 {
 	// silently fail if shaders aren't available
-	if ( !sf::Shader::isAvailable() || ( t == Empty ) )
+	if ( !FeShaderProgram::isAvailable() || ( t == Empty ) )
 		return true;
 
 	m_type = t;
 	return m_shader.loadFromFile( sh,
-		(t == Fragment) ? sf::Shader::Fragment : sf::Shader::Vertex );
+		( t == Fragment ) ? FeShaderProgram::Fragment : FeShaderProgram::Vertex );
 }
 
 void FeShader::set_param( const char *name, float x )
 {
 	if ( m_type != Empty )
 	{
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
 		m_shader.setUniform( name, x );
-#else
-		m_shader.setParameter( name, x );
-#endif
 		FePresent::script_flag_redraw();
 	}
 }
@@ -94,11 +90,7 @@ void FeShader::set_param( const char *name, float x, float y )
 {
 	if ( m_type != Empty )
 	{
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
-		m_shader.setUniform( name, sf::Glsl::Vec2( x, y ) );
-#else
-		m_shader.setParameter( name, x, y );
-#endif
+		m_shader.setUniform( name, FeVector2f( x, y ) );
 		FePresent::script_flag_redraw();
 	}
 }
@@ -107,11 +99,7 @@ void FeShader::set_param( const char *name, float x, float y, float z )
 {
 	if ( m_type != Empty )
 	{
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
-		m_shader.setUniform( name, sf::Glsl::Vec3( x, y, z ) );
-#else
-		m_shader.setParameter( name, x, y, z );
-#endif
+		m_shader.setUniform( name, FeVector3f( x, y, z ) );
 		FePresent::script_flag_redraw();
 	}
 }
@@ -120,11 +108,7 @@ void FeShader::set_param( const char *name, float x, float y, float z, float w )
 {
 	if ( m_type != Empty )
 	{
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
-		m_shader.setUniform( name, sf::Glsl::Vec4( x, y, z, w ) );
-#else
-		m_shader.setParameter( name, x, y, z, w );
-#endif
+		m_shader.setUniform( name, x, y, z, w );
 		FePresent::script_flag_redraw();
 	}
 }
@@ -133,29 +117,37 @@ void FeShader::set_texture_param( const char *name )
 {
 	if ( m_type != Empty )
 	{
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
-		m_shader.setUniform( name, sf::Shader::CurrentTexture );
-#else
-		m_shader.setParameter( name, sf::Shader::CurrentTexture );
-#endif
+		m_shader.setUniform( name, FeShaderProgram::CurrentTexture );
 		FePresent::script_flag_redraw();
+	}
+}
+
+namespace
+{
+	template <typename T>
+	void set_texture_uniform_impl( FeShaderProgram &shader, const char *name, const T *texture )
+	{
+		if constexpr ( std::is_same_v<T, FeTexture> )
+		{
+			if ( texture )
+			{
+				shader.setUniform( name, *texture );
+				FePresent::script_flag_redraw();
+			}
+		}
+		else
+		{
+			(void)shader;
+			(void)name;
+			(void)texture;
+		}
 	}
 }
 
 void FeShader::set_texture_param( const char *name, FeImage *image )
 {
-	if (( m_type != Empty ) && ( image ))
+	if ( ( m_type != Empty ) && ( image ) )
 	{
-		const sf::Texture *texture = image->get_texture();
-
-		if ( texture )
-		{
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
-			m_shader.setUniform( name, *texture );
-#else
-			m_shader.setParameter( name, *texture );
-#endif
-			FePresent::script_flag_redraw();
-		}
+		set_texture_uniform_impl( m_shader, name, image->get_texture() );
 	}
 }

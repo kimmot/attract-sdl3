@@ -1,7 +1,7 @@
 /*
  *
  *  Attract-Mode frontend
- *  Copyright (C) 2013 Andrew Mickelson
+ *  Copyright (C) 2013-2026 Andrew Mickelson
  *
  *  This file is part of Attract-Mode.
  *
@@ -23,7 +23,7 @@
 #ifndef FE_BLEND_HPP
 #define FE_BLEND_HPP
 
-#include <SFML/Graphics.hpp>
+#include "fe_graphics.hpp"
 
 class FeBlend
 {
@@ -40,8 +40,8 @@ public:
 		None
 	};
 
-	static sf::BlendMode get_blend_mode( int blend_mode );
-	static sf::Shader* get_default_shader( int blend_mode );
+	static FeBlendMode get_blend_mode( int blend_mode );
+	static FeShaderProgram *get_default_shader( int blend_mode );
 
 	static void clear_default_shaders();
 };

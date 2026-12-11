@@ -1,7 +1,7 @@
 /*
  *
  *  Attract-Mode frontend
- *  Copyright (C) 2013-15 Andrew Mickelson
+ *  Copyright (C) 2013-2026 Andrew Mickelson
  *
  *  This file is part of Attract-Mode.
  *
@@ -21,125 +21,122 @@
  */
 
 #include "fe_blend.hpp"
-#include "fe_util.hpp" // for FE_VERSION_INT macro
 
 namespace
 {
-	const char *DEFAULT_SHADER_GLSL_MULTIPLIED = \
-		"uniform sampler2D texture;" \
-		"void main(){" \
-		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);" \
-		"gl_FragColor = gl_Color * pixel;" \
+	const char *DEFAULT_SHADER_GLSL_MULTIPLIED =
+		"uniform sampler2D texture;"
+		"void main(){"
+		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);"
+		"gl_FragColor = gl_Color * pixel;"
 		"gl_FragColor.xyz *= gl_FragColor.w;}";
 
-	const char *DEFAULT_SHADER_GLSL_OVERLAY = \
-		"uniform sampler2D texture;" \
-		"void main(){" \
-		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);" \
-		"gl_FragColor = gl_Color * pixel;" \
+	const char *DEFAULT_SHADER_GLSL_OVERLAY =
+		"uniform sampler2D texture;"
+		"void main(){"
+		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);"
+		"gl_FragColor = gl_Color * pixel;"
 		"gl_FragColor = mix(vec4(0.5,0.5,0.5,1.0), gl_FragColor, gl_FragColor.w);}";
 
-	const char *DEFAULT_SHADER_GLSL_PREMULTIPLIED = \
-		"uniform sampler2D texture;" \
-		"void main(){" \
-		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);" \
-		"gl_FragColor = gl_Color * pixel;" \
+	const char *DEFAULT_SHADER_GLSL_PREMULTIPLIED =
+		"uniform sampler2D texture;"
+		"void main(){"
+		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);"
+		"gl_FragColor = gl_Color * pixel;"
 		"gl_FragColor.xyz *= gl_Color.w * sign(pixel.w);}";
 
-	sf::Shader *default_shader_multiplied=NULL;
-	sf::Shader *default_shader_overlay=NULL;
-	sf::Shader *default_shader_premultiplied=NULL;
-};
+	FeShaderProgram *default_shader_multiplied = nullptr;
+	FeShaderProgram *default_shader_overlay = nullptr;
+	FeShaderProgram *default_shader_premultiplied = nullptr;
+}
 
-sf::BlendMode FeBlend::get_blend_mode( int blend_mode )
+FeBlendMode FeBlend::get_blend_mode( int blend_mode )
 {
-	switch( blend_mode )
+	switch ( blend_mode )
 	{
 		case FeBlend::Add:
-			return sf::BlendAdd;
+			return FeBlendAdd;
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 4, 0 ))
 		case FeBlend::Subtract:
-			return sf::BlendMode(sf::BlendMode::SrcAlpha, sf::BlendMode::One, sf::BlendMode::ReverseSubtract,
-								 sf::BlendMode::One, sf::BlendMode::One, sf::BlendMode::ReverseSubtract);
-#endif
+			return FeBlendMode(
+				FeBlendMode::SrcAlpha, FeBlendMode::One, FeBlendMode::ReverseSubtract,
+				FeBlendMode::One, FeBlendMode::One, FeBlendMode::ReverseSubtract );
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ))
 		case FeBlend::Screen:
-			return sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcColor);
+			return FeBlendMode( FeBlendMode::One, FeBlendMode::OneMinusSrcColor );
+
 		case FeBlend::Multiply:
-			return sf::BlendMode(sf::BlendMode::DstColor, sf::BlendMode::OneMinusSrcAlpha);
+			return FeBlendMode( FeBlendMode::DstColor, FeBlendMode::OneMinusSrcAlpha );
+
 		case FeBlend::Overlay:
-			return sf::BlendMode(sf::BlendMode::DstColor, sf::BlendMode::SrcColor);
+			return FeBlendMode( FeBlendMode::DstColor, FeBlendMode::SrcColor );
+
 		case FeBlend::Premultiplied:
-			return sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha);
-#endif
+			return FeBlendMode( FeBlendMode::One, FeBlendMode::OneMinusSrcAlpha );
 
 		case FeBlend::None:
-			return sf::BlendNone;
+			return FeBlendNone;
 
 		case FeBlend::Alpha:
 		default:
-			return sf::BlendAlpha;
+			return FeBlendAlpha;
 	}
 }
 
-sf::Shader* FeBlend::get_default_shader( int blend_mode )
+FeShaderProgram *FeBlend::get_default_shader( int blend_mode )
 {
-	if ( !sf::Shader::isAvailable() )
-		return NULL;
+	if ( !FeShaderProgram::isAvailable() )
+		return nullptr;
 
-	switch( blend_mode )
+	switch ( blend_mode )
 	{
 		case FeBlend::Alpha:
 		case FeBlend::Add:
 		case FeBlend::Subtract:
 		case FeBlend::None:
-			return NULL;
+			return nullptr;
+
 		case FeBlend::Screen:
 		case FeBlend::Multiply:
 			if ( !default_shader_multiplied )
 			{
-				default_shader_multiplied = new sf::Shader();
-				default_shader_multiplied->loadFromMemory( DEFAULT_SHADER_GLSL_MULTIPLIED, sf::Shader::Fragment );
+				default_shader_multiplied = new FeShaderProgram();
+				default_shader_multiplied->loadFromMemory(
+					DEFAULT_SHADER_GLSL_MULTIPLIED, FeShaderProgram::Fragment );
 			}
 			return default_shader_multiplied;
+
 		case FeBlend::Overlay:
 			if ( !default_shader_overlay )
 			{
-				default_shader_overlay = new sf::Shader();
-				default_shader_overlay->loadFromMemory( DEFAULT_SHADER_GLSL_OVERLAY, sf::Shader::Fragment );
+				default_shader_overlay = new FeShaderProgram();
+				default_shader_overlay->loadFromMemory(
+					DEFAULT_SHADER_GLSL_OVERLAY, FeShaderProgram::Fragment );
 			}
 			return default_shader_overlay;
+
 		case FeBlend::Premultiplied:
 			if ( !default_shader_premultiplied )
 			{
-				default_shader_premultiplied = new sf::Shader();
-				default_shader_premultiplied->loadFromMemory( DEFAULT_SHADER_GLSL_PREMULTIPLIED, sf::Shader::Fragment );
+				default_shader_premultiplied = new FeShaderProgram();
+				default_shader_premultiplied->loadFromMemory(
+					DEFAULT_SHADER_GLSL_PREMULTIPLIED, FeShaderProgram::Fragment );
 			}
 			return default_shader_premultiplied;
+
 		default:
-			return NULL;
+			return nullptr;
 	}
 }
 
 void FeBlend::clear_default_shaders()
 {
-	if ( default_shader_multiplied )
-	{
-		delete default_shader_multiplied;
-		default_shader_multiplied = NULL;
-	}
+	delete default_shader_multiplied;
+	default_shader_multiplied = nullptr;
 
-	if ( default_shader_overlay )
-	{
-		delete default_shader_overlay;
-		default_shader_overlay = NULL;
-	}
+	delete default_shader_overlay;
+	default_shader_overlay = nullptr;
 
-	if ( default_shader_premultiplied )
-	{
-		delete default_shader_premultiplied;
-		default_shader_premultiplied = NULL;
-	}
+	delete default_shader_premultiplied;
+	default_shader_premultiplied = nullptr;
 }

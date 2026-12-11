@@ -131,6 +131,8 @@ _DEP =\
 	fe_time.hpp \
 	fe_utf.hpp \
 	fe_math.hpp \
+	fe_gl.hpp \
+	fe_graphics.hpp \
 	fe_event.hpp \
 	fe_base.hpp \
 	fe_file.hpp \
@@ -163,6 +165,8 @@ _DEP =\
 _OBJ =\
 	fe_base.o \
 	fe_file.o \
+	fe_gl.o \
+	fe_graphics.o \
 	fe_util.o \
 	fe_util_sq.o \
 	fe_cmdline.o \

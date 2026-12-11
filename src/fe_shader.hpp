@@ -1,7 +1,7 @@
 /*
  *
  *  Attract-Mode frontend
- *  Copyright (C) 2014-2015 Andrew Mickelson
+ *  Copyright (C) 2014-2026 Andrew Mickelson
  *
  *  This file is part of Attract-Mode.
  *
@@ -23,7 +23,9 @@
 #ifndef FE_SHADER_HPP
 #define FE_SHADER_HPP
 
-#include <SFML/Graphics/Shader.hpp>
+#include "fe_graphics.hpp"
+#include "fe_file.hpp"
+
 class FeImage;
 
 class FeShader
@@ -38,8 +40,8 @@ public:
 	};
 
 	FeShader();
-	bool load( sf::InputStream &vert, sf::InputStream &frag );
-	bool load( sf::InputStream &sh, Type t );
+	bool load( FeInputStream &vert, FeInputStream &frag );
+	bool load( FeInputStream &sh, Type t );
 
 	bool load( const std::string &vert, const std::string &frag );
 	bool load( const std::string &sh, Type t );
@@ -51,7 +53,7 @@ public:
 	void set_texture_param( const char *name );
 	void set_texture_param( const char *name, FeImage *image );
 
-	const sf::Shader *get_shader() const { return ( m_type != Empty ) ? &m_shader : NULL; };
+	const FeShaderProgram *get_shader() const { return ( m_type != Empty ) ? &m_shader : nullptr; };
 	Type get_type() const { return m_type; };
 
 private:
@@ -59,7 +61,7 @@ private:
 	const FeShader &operator=( const FeShader & );
 
 	Type m_type;
-	sf::Shader m_shader;
+	FeShaderProgram m_shader;
 };
 
 #endif
