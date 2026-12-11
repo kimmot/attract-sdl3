@@ -1,7 +1,7 @@
 /*
  *
  *  Attract-Mode frontend
- *  Copyright (C) 2013-2018 Andrew Mickelson
+ *  Copyright (C) 2013-2026 Andrew Mickelson
  *
  *  This file is part of Attract-Mode.
  *
@@ -20,53 +20,67 @@
  *
  */
 
-
 #include "fe_util.hpp"
 #include "fe_settings.hpp"
 #include "fe_window.hpp"
 #include "fe_present.hpp"
+#include "fe_time.hpp"
+#include "fe_utf.hpp"
 
-#ifdef SFML_SYSTEM_WINDOWS
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengl.h>
+
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #ifndef WINDOWS_XP
 #include <dwmapi.h>
 #endif
-#endif // SFML_SYSTEM_WINDOWS
+#endif
 
-#ifdef SFML_SYSTEM_MACOS
+#ifdef __APPLE__
 #include "fe_util_osx.hpp"
-#endif // SFM_SYSTEM_MACOS
+#endif
 
+#include <algorithm>
 #include <iostream>
 #include "nowide/fstream.hpp"
 
-#include <SFML/System/Sleep.hpp>
-
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 void set_win32_foreground_window( HWND hwnd, HWND order )
 {
 	HWND hCurWnd = GetForegroundWindow();
 	DWORD dwMyID = GetCurrentThreadId();
-	DWORD dwCurID = GetWindowThreadProcessId(hCurWnd, NULL);
-	AttachThreadInput(dwCurID, dwMyID, true);
-	SetWindowPos(hwnd, order, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE);
-	SetForegroundWindow(hwnd);
-	SetFocus(hwnd);
-	SetActiveWindow(hwnd);
-	AttachThreadInput(dwCurID, dwMyID, false);
+	DWORD dwCurID = GetWindowThreadProcessId( hCurWnd, NULL );
+	AttachThreadInput( dwCurID, dwMyID, true );
+	SetWindowPos( hwnd, order, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE );
+	SetForegroundWindow( hwnd );
+	SetFocus( hwnd );
+	SetActiveWindow( hwnd );
+	AttachThreadInput( dwCurID, dwMyID, false );
+}
+
+static HWND get_sdl_hwnd( SDL_Window *w )
+{
+	if ( !w )
+		return NULL;
+
+	return (HWND)SDL_GetPointerProperty(
+		SDL_GetWindowProperties( w ),
+		SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+		NULL );
 }
 #endif
 
 class FeWindowPosition : public FeBaseConfigurable
 {
 public:
-	sf::Vector2i m_pos;
-	sf::Vector2u m_size;
+	FeVector2i m_pos;
+	FeVector2u m_size;
 
 	static const char *FILENAME;
 
-	FeWindowPosition( const sf::Vector2i &pos, const sf::Vector2u &size )
+	FeWindowPosition( const FeVector2i &pos, const FeVector2u &size )
 		: m_pos( pos ),
 		m_size( size )
 	{
@@ -95,7 +109,7 @@ public:
 			m_size.y = as_int( token );
 		}
 		return 1;
-	};
+	}
 
 	void save( const std::string &filename )
 	{
@@ -119,10 +133,18 @@ const char *FeWindowPosition::FILENAME = "window.am";
 
 FeWindow::FeWindow( FeSettings &fes )
 	: m_window( NULL ),
+	m_gl_ctx( NULL ),
 	m_fes( fes ),
 	m_running_pid( 0 ),
 	m_running_wnd( NULL ),
-	m_win_mode( 0 )
+#ifdef _WIN32
+	m_blackout( NULL ),
+#endif
+	m_win_mode( 0 ),
+	m_is_open( false ),
+	m_key_repeat( false ),
+	m_sdl_initialized( false ),
+	m_rel_mouse_pos( 0, 0 )
 {
 }
 
@@ -131,18 +153,22 @@ FeWindow::~FeWindow()
 	if ( m_running_pid && process_exists( m_running_pid ) )
 		kill_program( m_running_pid );
 
-	if ( m_window )
-		delete m_window;
+	close();
+
+	if ( m_sdl_initialized )
+	{
+		FeJoystick::shutdown();
+		SDL_Quit();
+		m_sdl_initialized = false;
+	}
 }
 
 void FeWindow::display()
 {
-	m_window->display();
+	if ( m_window )
+		SDL_GL_SwapWindow( m_window );
 
-	// Starting from Windows Vista all non fullscreen window modes
-	// go through DWM, so we have to flush here to sync to the DMW's v-sync
-	// to avoid stuttering.
-#if defined(SFML_SYSTEM_WINDOWS) && !defined(WINDOWS_XP)
+#if defined(_WIN32) && !defined(WINDOWS_XP)
 	if ( m_win_mode != FeSettings::Fullscreen )
 		DwmFlush();
 #endif
@@ -150,258 +176,292 @@ void FeWindow::display()
 
 void FeWindow::initial_create()
 {
-	if ( !m_window )
-		m_window = new sf::RenderWindow();
-
-	int style_map[4] =
+	if ( !m_sdl_initialized )
 	{
-		sf::Style::None,       // FeSettings::Default
-		// On Windows Vista and above we do not set fullscreen flag explicitly.
-		// Instead we create a fullscreen borderless window, and let the system handle it.
-		// When the window resolution matches the display resolution
-		// we have all the advantages of native fullscreen
-		// double/triple buffering, fullscreen optimizations and faster window creation/switching
-#if defined(SFML_SYSTEM_WINDOWS) && !defined(WINDOWS_XP)
-		sf::Style::None,       // FeSettings::Fullscreen
-#else
-		sf::Style::Fullscreen, // FeSettings::Fullscreen
+		SDL_SetHintWithPriority( SDL_HINT_VIDEO_DRIVER, "wayland", SDL_HINT_DEFAULT );
+		SDL_SetHint( SDL_HINT_APP_NAME, "Attract-Mode" );
+		SDL_SetHint( SDL_HINT_TOUCH_MOUSE_EVENTS, "0" );
+		SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
+
+		if ( !SDL_Init( SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD ) )
+		{
+			FeLog() << "Error initializing SDL3: " << SDL_GetError() << std::endl;
+			return;
+		}
+		m_sdl_initialized = true;
+		FeJoystick::init();
+	}
+
+	// Tear down any existing window/context if recreating after mode change
+	if ( m_gl_ctx )
+	{
+		SDL_GL_DestroyContext( m_gl_ctx );
+		m_gl_ctx = NULL;
+	}
+	if ( m_window )
+	{
+		SDL_DestroyWindow( m_window );
+		m_window = NULL;
+	}
+#ifdef _WIN32
+	if ( m_blackout )
+	{
+		SDL_DestroyWindow( m_blackout );
+		m_blackout = NULL;
+	}
 #endif
-		sf::Style::Default,    // FeSettings::Window
-		sf::Style::None        // FeSettings::WindowNoBorder
-	};
-
-	sf::VideoMode vm = sf::VideoMode::getDesktopMode(); // width/height/bpp of OpenGL surface to create
-
-	sf::Vector2i wpos( 0, 0 );  // position to set window to
 
 	bool do_multimon = is_multimon_config( m_fes );
 	m_win_mode = m_fes.get_window_mode();
 
-#if defined(USE_XLIB)
+	FeVector2i wpos( 0, 0 );
+	FeVector2u wsize( 1920, 1080 );
 
-	if ( !do_multimon && ( m_win_mode != FeSettings::Fullscreen ))
+	SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+	SDL_Rect primary_bounds{ 0, 0, 1920, 1080 };
+	if ( primary != 0 && SDL_GetDisplayBounds( primary, &primary_bounds ) )
 	{
-		// If we aren't doing multimonitor mode (it isn't configured or we are in a window)
-		// then use the primary screen size as our OpenGL surface size and 'fillscreen' window
-		// size.
-		//
-		// We don't do this on "Fullscreen Mode", which has to be set to a valid videomode
-		// returned by SFML.
-
-		// Known issue: Linux Mint 18.3 Cinnamon w/ SFML 2.5.1, w/ fullscreen and multimon disabled:
-		// SFML fullscreen is extended across all monitors but positioned incorrectly
-		// (it is positioned to accomodate window decoration that isn't there).  setPosition()
-		// doesn't work
-		//
-		get_x11_primary_screen_size( vm.width, vm.height );
-	}
-	else
-	{
-		// In testing on Linux Mint Cinnamon 18.3 w/ SFML 2.5.1, this call to get_x11_multimon_geometry()
-		// isn't needed and multimon works without any further repositioning of our window.  I'm
-		// keeping it though because it has been needed historically (earlier versions of SFML,
-		// other window managers etc) and it seems to lead to the same results
-		//
-		get_x11_multimon_geometry( wpos.x, wpos.y, vm.width, vm.height );
+		wpos.x = primary_bounds.x;
+		wpos.y = primary_bounds.y;
+		wsize.x = static_cast<unsigned int>( primary_bounds.w );
+		wsize.y = static_cast<unsigned int>( primary_bounds.h );
 	}
 
-#elif defined(SFML_SYSTEM_WINDOWS)
-
-	//
-	// Windows General Notes:
-	//
-	// Out present strategy with Windows is to stick with the WS_POPUP window style for our
-	// window.  SFML seems to always create windows with this style
-	//
-	// In previous FE versions, the WS_POPUP style was causing grief switching to MAME.
-	// It also looked clunky/flickery when transitioning between frontend and emulator.
-	// More recent tests suggest these WS_POPUP problems have gone away (fingers crossed)
-	//
-	// With Windows 10 v1607, it seems that the WS_POPUP style is required in order for a
-	// window to be drawn over the taskbar.
-	//
-	// Windows API call to undo the WS_POPUP Style.  Seems to require a ShowWindow() call
-	// afterwards to take effect:
-	//
-	//		SetWindowLongPtr( getSystemHandle(), GWL_STYLE,
-	//			WS_BORDER | WS_CLIPCHILDREN | WS_CLIPSIBLINGS );
-	//
-
-	//
-	//
-	if ( do_multimon
-			&& ( m_win_mode == FeSettings::Fullscreen )
-			&& ( GetSystemMetrics( SM_CMONITORS ) > 1 ) )
-	{
-		//
-		// Tested on Windows 10 w/ SFML 2.5.1 - SFML seems to be forcing the window to being the primary
-		// monitor size notwithstanding that we tell it to use bigger (i.e. full multimon desktop) dimensions.
-		//
-		// As a workaround we force 'Fill Screen' mode here, since the user seems to want multimon to work and we
-		// have detected that multiple monitors are available
-		//
-		FeLog() << " ! NOTE: Switching to 'Fill Screen' window mode (required for multiple monitor support)." << std::endl;
-		m_win_mode = FeSettings::Default;
-	}
-
-	// Cover all available monitors with our window in multimonitor config
-	//
 	if ( do_multimon )
 	{
-		wpos.x = GetSystemMetrics( SM_XVIRTUALSCREEN );
-		wpos.y = GetSystemMetrics( SM_YVIRTUALSCREEN );
-
-		vm.width = GetSystemMetrics( SM_CXVIRTUALSCREEN );
-		vm.height = GetSystemMetrics( SM_CYVIRTUALSCREEN );
+		int count = 0;
+		SDL_DisplayID *displays = SDL_GetDisplays( &count );
+		if ( displays && count > 0 )
+		{
+			int min_x = 0, min_y = 0, max_x = 0, max_y = 0;
+			bool first = true;
+			for ( int i = 0; i < count; ++i )
+			{
+				SDL_Rect b;
+				if ( SDL_GetDisplayBounds( displays[i], &b ) )
+				{
+					if ( first )
+					{
+						min_x = b.x;
+						min_y = b.y;
+						max_x = b.x + b.w;
+						max_y = b.y + b.h;
+						first = false;
+					}
+					else
+					{
+						min_x = std::min( min_x, b.x );
+						min_y = std::min( min_y, b.y );
+						max_x = std::max( max_x, b.x + b.w );
+						max_y = std::max( max_y, b.y + b.h );
+					}
+				}
+			}
+			if ( !first )
+			{
+				wpos.x = min_x;
+				wpos.y = min_y;
+				wsize.x = static_cast<unsigned int>( max_x - min_x );
+				wsize.y = static_cast<unsigned int>( max_y - min_y );
+			}
+		}
+		SDL_free( displays );
 	}
 
-	// Some Windows users are reporting emulators hanging/failing to get focus when launched
-	// from 'fullscreen' (fullscreen mode, fillscreen where window dimensions = screen dimensions)
-	// They also report that the same emulator does work when Attract-Mode is in one of its windowed
-	// modes.
-	//
-	// We work around this issue for these users by having the default "fillscreen" mode actually
-	// extend 1 pixel offscreen in each direction (-1, -1, scr_width+2, scr_height+2).  The expectation
-	// is that this will prevent Windows from giving the frontend window the "fullscreen mode" treatment
-	// which seems to be the cause of this issue.  This is actually the same behaviour that earlier
-	// versions of Attract-Mode had (first by design, then by accident).
-	//
+#ifdef _WIN32
 	if ( m_win_mode == FeSettings::Default )
 	{
 		wpos.x -= 1;
 		wpos.y -= 1;
-		vm.width += 2;
-		vm.height += 2;
+		wsize.x += 2;
+		wsize.y += 2;
 	}
-
 #endif
 
-	//
-	// If in windowed mode load the parameters from the window.am file
-	//
 	if ( is_windowed_mode( m_win_mode ) )
 	{
 		FeWindowPosition win_pos(
-			sf::Vector2i( 0, 0 ),
-			sf::Vector2u( 480, 320 ) );
+			FeVector2i( 0, 0 ),
+			FeVector2u( 480, 320 ) );
 
 		win_pos.load_from_file( m_fes.get_config_dir() + FeWindowPosition::FILENAME );
 
 		wpos = win_pos.m_pos;
-		vm.width = win_pos.m_size.x;
-		vm.height = win_pos.m_size.y;
+		wsize = win_pos.m_size;
 	}
 
-	sf::Vector2u wsize( vm.width, vm.height );
+	SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
+	SDL_GL_SetAttribute( SDL_GL_RED_SIZE, 8 );
+	SDL_GL_SetAttribute( SDL_GL_GREEN_SIZE, 8 );
+	SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, 8 );
+	SDL_GL_SetAttribute( SDL_GL_ALPHA_SIZE, 8 );
+	SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, 0 );
+	SDL_GL_SetAttribute( SDL_GL_STENCIL_SIZE, 0 );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 3 );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 3 );
+	SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY );
 
-#if defined(SFML_SYSTEM_WINDOWS)
-	// To avoid problems with black screen on launching games when window mode is set to Fullscreen
-	// we hide the main renderwindow and show this m_blackout window instead
-	// which has the extended size by 1 pixel in each direction to stop Windows
-	// from treating it as exclusive borderless.
-	//
+	SDL_WindowFlags win_flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+	switch ( m_win_mode )
+	{
+	case FeSettings::Fullscreen:
+		win_flags |= SDL_WINDOW_FULLSCREEN;
+		break;
+
+	case FeSettings::Window:
+		win_flags |= SDL_WINDOW_RESIZABLE;
+		break;
+
+	case FeSettings::WindowNoBorder:
+		win_flags |= SDL_WINDOW_BORDERLESS;
+		break;
+
+	case FeSettings::Default:
+	default:
+		win_flags |= SDL_WINDOW_BORDERLESS;
+		if ( !do_multimon )
+			win_flags |= SDL_WINDOW_FULLSCREEN;
+		break;
+	}
+
+#ifdef _WIN32
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
-		m_blackout.create(sf::VideoMode(16, 16, 24), "", sf::Style::None);
-		m_blackout.setSize( sf::Vector2u( vm.width + 2, vm.height + 2 ));
-		m_blackout.setPosition( sf::Vector2i( -1, -1 ));
-		m_blackout.setVerticalSyncEnabled(true);
-		m_blackout.setKeyRepeatEnabled(false);
-		m_blackout.setMouseCursorVisible(false);
-
-
-		// We hide the black window from the task bar and the alt+tab switcher
-		int style = GetWindowLongPtr(m_blackout.getSystemHandle(), GWL_EXSTYLE );
-		SetWindowLongPtr( m_blackout.getSystemHandle(), GWL_EXSTYLE, style | WS_EX_TOOLWINDOW );
-		m_blackout.clear();
-		m_blackout.display();
+		m_blackout = SDL_CreateWindow( "", static_cast<int>( wsize.x ) + 2, static_cast<int>( wsize.y ) + 2,
+			SDL_WINDOW_BORDERLESS );
+		if ( m_blackout )
+		{
+			SDL_SetWindowPosition( m_blackout, -1, -1 );
+			HWND bhwnd = get_sdl_hwnd( m_blackout );
+			if ( bhwnd )
+			{
+				LONG_PTR style = GetWindowLongPtr( bhwnd, GWL_EXSTYLE );
+				SetWindowLongPtr( bhwnd, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW );
+			}
+		}
 	}
 #endif
 
-	//
-	// Create window
-	//
-	m_window->create( vm, "Attract-Mode", style_map[ m_win_mode ] );
+	SDL_PropertiesID props = SDL_CreateProperties();
+	SDL_SetStringProperty( props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Attract-Mode" );
+	SDL_SetNumberProperty( props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, static_cast<Sint64>( wsize.x ) );
+	SDL_SetNumberProperty( props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, static_cast<Sint64>( wsize.y ) );
+	if ( is_windowed_mode( m_win_mode ) || do_multimon )
+	{
+		SDL_SetNumberProperty( props, SDL_PROP_WINDOW_CREATE_X_NUMBER, wpos.x );
+		SDL_SetNumberProperty( props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, wpos.y );
+	}
+	SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, true );
+	SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true );
+	SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, ( win_flags & SDL_WINDOW_FULLSCREEN ) != 0 );
+	SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_BORDERLESS_BOOLEAN, ( win_flags & SDL_WINDOW_BORDERLESS ) != 0 );
+	SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, ( win_flags & SDL_WINDOW_RESIZABLE ) != 0 );
 
-	// On Windows Vista and above all non fullscreen window modes
-	// go through DWM. We have to disable vsync
-	// when we rely solely on DwmFlush()
-#if defined(SFML_SYSTEM_WINDOWS) && !defined(WINDOWS_XP)
-	m_window->setVerticalSyncEnabled( m_win_mode == FeSettings::Fullscreen );
+	m_window = SDL_CreateWindowWithProperties( props );
+	SDL_DestroyProperties( props );
+
+	if ( !m_window )
+	{
+		FeLog() << "Error creating SDL3 window: " << SDL_GetError() << std::endl;
+		return;
+	}
+
+	m_gl_ctx = SDL_GL_CreateContext( m_window );
+	if ( !m_gl_ctx )
+	{
+		FeDebug() << "OpenGL 3.3 Compatibility Profile unavailable (" << SDL_GetError()
+			<< "), falling back to Core Profile." << std::endl;
+
+		SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE );
+		m_gl_ctx = SDL_GL_CreateContext( m_window );
+	}
+
+	if ( !m_gl_ctx )
+	{
+		FeLog() << "Error creating OpenGL context: " << SDL_GetError() << std::endl;
+		SDL_DestroyWindow( m_window );
+		m_window = NULL;
+		return;
+	}
+
+	SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+
+#if defined(_WIN32) && !defined(WINDOWS_XP)
+	SDL_GL_SetSwapInterval( m_win_mode == FeSettings::Fullscreen ? 1 : 0 );
 #else
-	m_window->setVerticalSyncEnabled(true);
+	if ( !SDL_GL_SetSwapInterval( 1 ) )
+		SDL_GL_SetSwapInterval( 0 );
 #endif
-	m_window->setKeyRepeatEnabled(false);
-	m_window->setMouseCursorVisible(false);
-	m_window->setJoystickThreshold( 1.0 );
 
-	// We need to clear and display here before calling setSize and setPosition
-	// to avoid a white window flash on launching Attract Mode.
+	SDL_HideCursor();
+	m_is_open = true;
+
+	// Clear and swap once immediately to avoid a white flash on startup
 	clear();
 	display();
 
-#ifdef SFML_SYSTEM_MACOS
+#ifdef __APPLE__
 	if ( m_win_mode == FeSettings::Default )
-	{
-		// note ordering req: pretty sure this needs to be before the setPosition() call below
 		osx_hide_menu_bar();
-	}
 #endif
 
-#if defined(USE_XLIB)
-	if ( m_win_mode == FeSettings::Default )
-		set_x11_fullscreen_state( m_window->getSystemHandle() );
-#endif
-
-	// Known issue: Linux Mint 18.3 Cinnamon w/ SFML 2.5.1, position isn't being set
-	// (Window always winds up at 0,0)
-	m_window->setPosition( wpos );
-
-	FeDebug() << "Created Attract-Mode Window: " << wsize.x << "x" << wsize.y << " @ "
+	FeVector2u actual = getPixelSize();
+	FeDebug() << "Created Attract-Mode Window (" << ( SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "unknown" )
+		<< "): " << wsize.x << "x" << wsize.y << " @ "
 		<< wpos.x << "," << wpos.y << " [OpenGL surface: "
-		<< vm.width << "x" << vm.height << " bpp=" << vm.bitsPerPixel << "]" << std::endl;
+		<< actual.x << "x" << actual.y << "]" << std::endl;
 
-#if defined(SFML_SYSTEM_WINDOWS)
-
-#if !defined(WINDOWS_XP)
-	// If the window mode is set to Window (No Border) and the values in window.am
-	// match the display resolution we treat it as if it was Fullscreen
-	// to properly handle borderless fulscreen optimizations.
-	// Required on Vista and above.
-	//
-	if (( m_win_mode == FeSettings::WindowNoBorder )
-		&& ( wpos.x == 0 )
-		&& ( wpos.y == 0 )
-		&& ( vm.width == wsize.x )
-		&& ( vm.height == wsize.y ))
-		m_win_mode = FeSettings::Fullscreen;
-#endif
-	set_win32_foreground_window( m_window->getSystemHandle(), HWND_TOP );
+#ifdef _WIN32
+	set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 #endif
 
-	m_fes.init_mouse_capture( wsize.x, wsize.y );
+	m_fes.init_mouse_capture( static_cast<int>( wsize.x ), static_cast<int>( wsize.y ) );
+	m_rel_mouse_pos = FeVector2i( static_cast<int>( wsize.x ) / 2, static_cast<int>( wsize.y ) / 2 );
 
-	// Only mess with the mouse position if mouse moves mapped
 	if ( m_fes.test_mouse_reset( 0, 0 ) )
-		sf::Mouse::setPosition( sf::Vector2i( wsize.x / 2, wsize.y / 2 ), *m_window );
+	{
+		SDL_SetWindowRelativeMouseMode( m_window, true );
+		setMousePosition( m_rel_mouse_pos );
+	}
+	else
+	{
+		SDL_SetWindowRelativeMouseMode( m_window, false );
+	}
+}
+
+void FeWindow::hide_for_launch()
+{
+	if ( !m_window )
+		return;
+
+	FeDebug() << "Hiding Attract-Mode window for emulator launch" << std::endl;
+	SDL_MinimizeWindow( m_window );
+	SDL_HideWindow( m_window );
+}
+
+void FeWindow::restore_after_launch()
+{
+	if ( !m_window )
+		return;
+
+	SDL_ShowWindow( m_window );
+	SDL_RestoreWindow( m_window );
+	SDL_RaiseWindow( m_window );
+	SDL_GL_MakeCurrent( m_window, m_gl_ctx );
 }
 
 void launch_callback( void *o )
 {
-#if defined(SFML_SYSTEM_LINUX)
+#if defined(__linux__)
 	FeWindow *win = (FeWindow *)o;
 	if ( win->m_fes.get_window_mode() == FeSettings::Fullscreen )
 	{
-		//
-		// On X11 Linux, fullscreen mode is confirmed to block the emulator
-		// from running on some systems...
-		//
-#if defined(USE_XLIB)
-		sf::sleep( sf::milliseconds( 1000 ) );
-#endif
-		FeDebug() << "Closing Attract-Mode window" << std::endl;
-		win->close(); // this fixes raspi version (w/sfml-pi) obscuring daphne (and others?)
+		// Keep the SDL_Window and OpenGL context alive so textures/FBOs/shaders
+		// do not need to be destroyed and reloaded on emulator exit.
+		win->hide_for_launch();
 	}
+#else
+	(void)o;
 #endif
 }
 
@@ -411,10 +471,10 @@ void wait_callback( void *o )
 
 	if ( win->isOpen() )
 	{
-		sf::Event ev;
+		FeEvent ev;
 		while ( win->pollEvent( ev ) )
 		{
-			if ( ev.type == sf::Event::Closed )
+			if ( ev.type == FeEvent::Closed )
 				return;
 		}
 	}
@@ -422,26 +482,16 @@ void wait_callback( void *o )
 
 bool FeWindow::run()
 {
-	sf::Vector2i reset_pos;
+	FeVector2i reset_pos = FeMouse::getPosition();
 
 	if ( m_fes.get_info_bool( FeSettings::MoveMouseOnLaunch ) )
 	{
-		// Move the mouse to the bottom right corner so it isn't visible
-		// when the emulator launches.
-		//
-		reset_pos = sf::Mouse::getPosition();
-
-		sf::Vector2i hide_pos = m_window->getPosition();
-		hide_pos.x += get_win().getSize().x - 1;
-		hide_pos.y += get_win().getSize().y - 1;
-
-		sf::Mouse::setPosition( hide_pos );
+		FeVector2u ws = getSize();
+		setMousePosition( FeVector2i( static_cast<int>( ws.x ) - 1, static_cast<int>( ws.y ) - 1 ) );
 	}
 
-	sf::Clock timer;
+	FeClock timer;
 
-	// We need to get this variable before calling m_fes.prep_for_launch(),
-	// which goes and resets the last launch tracking to the current selection
 	bool is_relaunch = m_fes.is_last_launch( 0, 0 );
 
 	std::string command, args, work_dir;
@@ -455,7 +505,6 @@ bool FeWindow::run()
 		return true;
 	}
 
-	// non-blocking mode wait time (in seconds)
 	int nbm_wait = as_int( emu->get_info( FeEmulatorInfo::NBM_wait ) );
 
 	run_program_options_class opt;
@@ -466,35 +515,25 @@ bool FeWindow::run()
 	opt.wait_cb = wait_callback;
 	opt.launch_opaque = this;
 
-#if defined(USE_DRM)
-	close();
-	delete m_window;
-	m_window = NULL;
-
-	FePresent *fep = FePresent::script_get_fep();
-	fep->clear();
-#endif
-
 	bool have_paused_prog = m_running_pid && process_exists( m_running_pid );
 
-#if defined(SFML_SYSTEM_WINDOWS)
+#ifdef _WIN32
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
-		set_win32_foreground_window( m_window->getSystemHandle(), HWND_BOTTOM );
-		m_blackout.display();
-		m_window->setVisible( false );
-		set_win32_foreground_window( m_blackout.getSystemHandle(), HWND_TOP );
+		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_BOTTOM );
+		SDL_HideWindow( m_window );
+		if ( m_blackout )
+			set_win32_foreground_window( get_sdl_hwnd( m_blackout ), HWND_TOP );
 	}
 	else
 	{
-		set_win32_foreground_window( m_window->getSystemHandle(), HWND_TOP );
+		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 		if ( !is_multimon_config( m_fes ))
 			clear();
 		display();
 	}
 #endif
 
-	// check if we need to resume a previously paused game
 	if ( have_paused_prog && is_relaunch )
 	{
 		FeLog() << "*** Resuming previously paused program, pid: " << m_running_pid << std::endl;
@@ -522,14 +561,12 @@ bool FeWindow::run()
 			work_dir,
 			NULL,
 			NULL,
-			( nbm_wait <= 0 ), // don't block if nbm_wait > 0
+			( nbm_wait <= 0 ),
 			&opt );
 	}
 
 	if ( opt.running_pid != 0 )
 	{
-		// User has paused the progam and it is still running in the background
-		// (Note that this only can happen when run_program is blocking (i.e. nbm_wait <= 0)
 		m_running_pid = opt.running_pid;
 		m_running_wnd = opt.running_wnd;
 	}
@@ -539,64 +576,22 @@ bool FeWindow::run()
 		m_running_wnd = NULL;
 	}
 
-	//
-	// If nbm_wait > 0, then m_fes.run() above is non-blocking and we need
-	// to wait at most nbm_wait seconds for Attract-Mode to lose focus to
-	// the launched program.  If it loses focus, we continue waiting until
-	// focus returns to Attract-Mode
-	//
 	if ( nbm_wait > 0 )
 	{
 		FeDebug() << "Non-Blocking Wait Mode: nb_mode_wait=" << nbm_wait << " seconds, waiting..." << std::endl;
-		bool done_wait=false, has_focus=false;
+		bool done_wait = false;
 
 		while ( !done_wait && isOpen() )
 		{
-			sf::Event ev;
-
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ))
-			while (pollEvent(ev))
+			FeEvent ev;
+			while ( pollEvent( ev ) )
 			{
-				if ( ev.type == sf::Event::Closed )
+				if ( ev.type == FeEvent::Closed )
 					return false;
 			}
 
-#if defined(SFML_SYSTEM_WINDOWS)
-			has_focus = hasFocus() || m_blackout.hasFocus();
-#else
-			has_focus = hasFocus();
-#endif
-
-#else
-			//
-			// flakey pre-SFML 2.2 implementation
-			// to be removed if SFML 2.0/2.1 support is ever dropped
-			//
-			while (pollEvent(ev))
-			{
-				if ( ev.type == sf::Event::GainedFocus )
-				{
-					if ( !has_focus )
-						FeDebug() << "Gained focus at "
-							<< timer.getElapsedTime().asMilliseconds() << "ms" << std::endl;
-
-					has_focus = true;
-				}
-				else if ( ev.type == sf::Event::LostFocus )
-				{
-					if ( has_focus )
-						FeDebug() << "Lost focus at "
-							<< timer.getElapsedTime().asMilliseconds() << "ms" << std::endl;
-
-					has_focus = false;
-				}
-				else if ( ev.type == sf::Event::Closed )
-					return false;
-			}
-#endif
-
-			if (( timer.getElapsedTime() >= sf::seconds( nbm_wait ) )
-				&& ( has_focus ))
+			if (( timer.getElapsedTime() >= fe_seconds( static_cast<float>( nbm_wait ) ) )
+				&& hasFocus() )
 			{
 				FeDebug() << "Attract-Mode has focus, stopped non-blocking wait after "
 					<< timer.getElapsedTime().asSeconds() << "s" << std::endl;
@@ -604,72 +599,47 @@ bool FeWindow::run()
 				done_wait = true;
 			}
 			else
-				sf::sleep( sf::milliseconds( 25 ) );
+				fe_sleep( fe_milliseconds( 25 ) );
 		}
 	}
 
 	if ( m_fes.update_stats( 1, timer.getElapsedTime().asSeconds() ) )
 	{
 		FePresent *fep = FePresent::script_get_fep();
-		fep->update_to_new_list();
+		if ( fep )
+			fep->update_to_new_list();
 	}
 
-#if defined(SFML_SYSTEM_LINUX)
+#if defined(__linux__)
 	if ( m_fes.get_window_mode() == FeSettings::Fullscreen )
-	{
- #if defined(USE_XLIB)
-		//
-		// On X11 Linux fullscreen mode we might have forcibly closed our window after launching the
-		// emulator. Recreate it now if we did.
-		//
-		// Note that simply hiding and then showing the window again doesn't work right... focus
-		// doesn't come back
-		//
-		if ( !isOpen() )
-			initial_create();
- #else
-  #if defined(USE_DRM)
-		fep->load_layout( false, true );
-  #endif
-		initial_create(); // On raspberry pi or with DRM, we have forcibly closed the window, so recreate it now
- #endif
-	}
- #if defined(USE_XLIB)
-	set_x11_foreground_window( m_window->getSystemHandle() );
- #endif
-
-#elif defined(SFML_SYSTEM_MACOS)
+		restore_after_launch();
+	else if ( m_window )
+		SDL_RaiseWindow( m_window );
+#elif defined(__APPLE__)
 	osx_take_focus();
-#elif defined(SFML_SYSTEM_WINDOWS)
+#elif defined(_WIN32)
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
-		m_blackout.display();
-		m_window->setVisible( true );
-
-		// Since we are double/triple buffering in fullscreen
-		// we need to clear the frames rendered ahead
-		// to avoid back buffer flashing on game launch/exit
+		SDL_ShowWindow( m_window );
 		for ( int i = 0; i < 3; i++ )
 		{
 			clear();
 			display();
 		}
-		set_win32_foreground_window( m_window->getSystemHandle(), HWND_TOP );
+		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 	}
 	else
-		set_win32_foreground_window( m_window->getSystemHandle(), HWND_TOP );
+		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 #endif
 
 	if ( m_fes.get_info_bool( FeSettings::MoveMouseOnLaunch ) )
-		sf::Mouse::setPosition( reset_pos );
+		setMousePosition( reset_pos );
 
-	// Empty the window event queue, so we don't go triggering other
-	// right away after running an emulator
-	sf::Event ev;
-
-	while (isOpen() && pollEvent(ev))
+	// Empty the window event queue, so we don't trigger inputs queued during emulation
+	FeEvent ev;
+	while ( isOpen() && pollEvent( ev ) )
 	{
-		if ( ev.type == sf::Event::Closed )
+		if ( ev.type == FeEvent::Closed )
 			return false;
 	}
 
@@ -680,13 +650,17 @@ bool FeWindow::run()
 
 void FeWindow::on_exit()
 {
-#if defined(SFML_SYSTEM_WINDOWS)
-	m_blackout.close();
+#ifdef _WIN32
+	if ( m_blackout )
+	{
+		SDL_DestroyWindow( m_blackout );
+		m_blackout = NULL;
+	}
 #endif
 
 	if ( is_windowed_mode( m_win_mode ) && m_window )
 	{
-		FeWindowPosition win_pos( m_window->getPosition(), m_window->getSize() );
+		FeWindowPosition win_pos( getPosition(), getSize() );
 		win_pos.save( m_fes.get_config_dir() + FeWindowPosition::FILENAME );
 	}
 }
@@ -696,52 +670,335 @@ bool FeWindow::has_running_process()
 	return ( m_running_pid != 0 );
 }
 
-sf::RenderWindow &FeWindow::get_win()
-{
-	if ( !m_window )
-		FeLog() << "FeWindow::get_win() on NULL window!" << std::endl;
-
-	return *m_window;
-}
-
 void FeWindow::close()
 {
+	m_is_open = false;
+	m_pending_events.clear();
+
+	if ( m_gl_ctx )
+	{
+		SDL_GL_DestroyContext( m_gl_ctx );
+		m_gl_ctx = NULL;
+	}
+
 	if ( m_window )
-		m_window->close();
+	{
+		SDL_DestroyWindow( m_window );
+		m_window = NULL;
+	}
 }
 
 bool FeWindow::hasFocus()
 {
-	if ( m_window )
-		return m_window->hasFocus();
+	if ( !m_window )
+		return false;
 
-	return false;
+	return ( SDL_GetWindowFlags( m_window ) & SDL_WINDOW_INPUT_FOCUS ) != 0;
 }
 
 bool FeWindow::isOpen()
 {
-	if ( m_window )
-		return m_window->isOpen();
-
-	return false;
+	return ( m_window != NULL ) && m_is_open;
 }
 
 void FeWindow::clear()
 {
-	if ( m_window )
-		m_window->clear();
+	if ( m_window && m_gl_ctx )
+	{
+		glClearColor( 0.f, 0.f, 0.f, 1.f );
+		glClear( GL_COLOR_BUFFER_BIT );
+	}
 }
 
-void FeWindow::draw( const sf::Drawable &d, const sf::RenderStates &r )
+FeVector2u FeWindow::getSize() const
 {
+	int w = 0, h = 0;
 	if ( m_window )
-		m_window->draw( d, r );
+		SDL_GetWindowSize( m_window, &w, &h );
+	return FeVector2u( static_cast<unsigned int>( std::max( 0, w ) ),
+		static_cast<unsigned int>( std::max( 0, h ) ) );
 }
 
-bool FeWindow::pollEvent( sf::Event &e )
+FeVector2u FeWindow::getPixelSize() const
+{
+	int w = 0, h = 0;
+	if ( m_window )
+		SDL_GetWindowSizeInPixels( m_window, &w, &h );
+	return FeVector2u( static_cast<unsigned int>( std::max( 0, w ) ),
+		static_cast<unsigned int>( std::max( 0, h ) ) );
+}
+
+FeVector2i FeWindow::getPosition() const
+{
+	int x = 0, y = 0;
+	if ( m_window )
+		SDL_GetWindowPosition( m_window, &x, &y );
+	return FeVector2i( x, y );
+}
+
+void FeWindow::setMousePosition( const FeVector2i &pos )
+{
+	if ( !m_window )
+		return;
+
+	if ( SDL_GetWindowRelativeMouseMode( m_window ) )
+		m_rel_mouse_pos = pos;
+	else
+		SDL_WarpMouseInWindow( m_window, static_cast<float>( pos.x ), static_cast<float>( pos.y ) );
+}
+
+void FeWindow::setKeyRepeatEnabled( bool enabled )
+{
+	m_key_repeat = enabled;
+}
+
+void FeWindow::startTextInput()
 {
 	if ( m_window )
-		return m_window->pollEvent( e );
+		SDL_StartTextInput( m_window );
+}
 
-	return false;
+void FeWindow::stopTextInput()
+{
+	if ( m_window )
+		SDL_StopTextInput( m_window );
+}
+
+void FeWindow::pump_sdl_events()
+{
+	SDL_Event sdl_ev;
+	while ( m_pending_events.empty() && SDL_PollEvent( &sdl_ev ) )
+	{
+		switch ( sdl_ev.type )
+		{
+		case SDL_EVENT_QUIT:
+		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+			{
+				FeEvent ev;
+				ev.type = FeEvent::Closed;
+				m_pending_events.push_back( ev );
+			}
+			break;
+
+		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+			{
+				FeEvent ev;
+				ev.type = FeEvent::Resized;
+				ev.size.width = static_cast<unsigned int>( std::max( 0, sdl_ev.window.data1 ) );
+				ev.size.height = static_cast<unsigned int>( std::max( 0, sdl_ev.window.data2 ) );
+				m_pending_events.push_back( ev );
+			}
+			break;
+
+		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			{
+				FeEvent ev;
+				ev.type = FeEvent::GainedFocus;
+				m_pending_events.push_back( ev );
+			}
+			break;
+
+		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			{
+				FeEvent ev;
+				ev.type = FeEvent::LostFocus;
+				m_pending_events.push_back( ev );
+			}
+			break;
+
+		case SDL_EVENT_KEY_DOWN:
+		case SDL_EVENT_KEY_UP:
+			{
+				const bool is_down = ( sdl_ev.type == SDL_EVENT_KEY_DOWN );
+				if ( is_down && sdl_ev.key.repeat && !m_key_repeat )
+					break;
+
+				FeEvent ev;
+				ev.type = is_down ? FeEvent::KeyPressed : FeEvent::KeyReleased;
+				ev.key.code = FeKey::from_sdl_keycode( sdl_ev.key.key );
+				ev.key.alt = ( sdl_ev.key.mod & SDL_KMOD_ALT ) != 0;
+				ev.key.control = ( sdl_ev.key.mod & SDL_KMOD_CTRL ) != 0;
+				ev.key.shift = ( sdl_ev.key.mod & SDL_KMOD_SHIFT ) != 0;
+				ev.key.system = ( sdl_ev.key.mod & SDL_KMOD_GUI ) != 0;
+				m_pending_events.push_back( ev );
+
+				// Wayland text-input does not emit SDL_EVENT_TEXT_INPUT for Backspace
+				if ( is_down && ( sdl_ev.key.key == SDLK_BACKSPACE )
+					&& m_window && SDL_TextInputActive( m_window ) )
+				{
+					FeEvent tev;
+					tev.type = FeEvent::TextEntered;
+					tev.text.unicode = 8;
+					m_pending_events.push_back( tev );
+				}
+			}
+			break;
+
+		case SDL_EVENT_TEXT_INPUT:
+			if ( sdl_ev.text.text )
+			{
+				std::u32string u32 = FeUtf::utf8_to_utf32( sdl_ev.text.text );
+				for ( char32_t cp : u32 )
+				{
+					FeEvent ev;
+					ev.type = FeEvent::TextEntered;
+					ev.text.unicode = static_cast<uint32_t>( cp );
+					m_pending_events.push_back( ev );
+				}
+			}
+			break;
+
+		case SDL_EVENT_MOUSE_MOTION:
+			if ( sdl_ev.motion.which != SDL_TOUCH_MOUSEID )
+			{
+				FeEvent ev;
+				ev.type = FeEvent::MouseMoved;
+				ev.mouseMove.xrel = static_cast<int>( sdl_ev.motion.xrel );
+				ev.mouseMove.yrel = static_cast<int>( sdl_ev.motion.yrel );
+
+				if ( m_window && SDL_GetWindowRelativeMouseMode( m_window ) )
+				{
+					m_rel_mouse_pos.x += ev.mouseMove.xrel;
+					m_rel_mouse_pos.y += ev.mouseMove.yrel;
+					ev.mouseMove.x = m_rel_mouse_pos.x;
+					ev.mouseMove.y = m_rel_mouse_pos.y;
+				}
+				else
+				{
+					ev.mouseMove.x = static_cast<int>( sdl_ev.motion.x );
+					ev.mouseMove.y = static_cast<int>( sdl_ev.motion.y );
+				}
+				m_pending_events.push_back( ev );
+			}
+			break;
+
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+			if ( sdl_ev.button.which != SDL_TOUCH_MOUSEID )
+			{
+				int btn = -1;
+				switch ( sdl_ev.button.button )
+				{
+				case SDL_BUTTON_LEFT:   btn = FeMouse::Left; break;
+				case SDL_BUTTON_RIGHT:  btn = FeMouse::Right; break;
+				case SDL_BUTTON_MIDDLE: btn = FeMouse::Middle; break;
+				case SDL_BUTTON_X1:     btn = FeMouse::XButton1; break;
+				case SDL_BUTTON_X2:     btn = FeMouse::XButton2; break;
+				default: break;
+				}
+				if ( btn >= 0 )
+				{
+					FeEvent ev;
+					ev.type = ( sdl_ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN )
+						? FeEvent::MouseButtonPressed : FeEvent::MouseButtonReleased;
+					ev.mouseButton.button = btn;
+					ev.mouseButton.x = static_cast<int>( sdl_ev.button.x );
+					ev.mouseButton.y = static_cast<int>( sdl_ev.button.y );
+					m_pending_events.push_back( ev );
+				}
+			}
+			break;
+
+		case SDL_EVENT_MOUSE_WHEEL:
+			if ( sdl_ev.wheel.which != SDL_TOUCH_MOUSEID )
+			{
+				float dy = sdl_ev.wheel.y;
+				if ( sdl_ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED )
+					dy = -dy;
+
+				if ( dy != 0.f )
+				{
+					FeEvent ev;
+					ev.type = FeEvent::MouseWheelMoved;
+					ev.mouseWheel.delta = ( dy > 0.f ) ? 1 : -1;
+					ev.mouseWheel.x = static_cast<int>( sdl_ev.wheel.mouse_x );
+					ev.mouseWheel.y = static_cast<int>( sdl_ev.wheel.mouse_y );
+					m_pending_events.push_back( ev );
+				}
+			}
+			break;
+
+		case SDL_EVENT_FINGER_DOWN:
+		case SDL_EVENT_FINGER_MOTION:
+		case SDL_EVENT_FINGER_UP:
+			{
+				FeVector2u ws = getSize();
+				FeEvent ev;
+				if ( sdl_ev.type == SDL_EVENT_FINGER_DOWN )
+					ev.type = FeEvent::TouchBegan;
+				else if ( sdl_ev.type == SDL_EVENT_FINGER_MOTION )
+					ev.type = FeEvent::TouchMoved;
+				else
+					ev.type = FeEvent::TouchEnded;
+
+				ev.touch.finger = static_cast<unsigned int>( sdl_ev.tfinger.fingerID );
+				ev.touch.x = static_cast<int>( sdl_ev.tfinger.x * static_cast<float>( ws.x ) );
+				ev.touch.y = static_cast<int>( sdl_ev.tfinger.y * static_cast<float>( ws.y ) );
+				m_pending_events.push_back( ev );
+			}
+			break;
+
+		case SDL_EVENT_JOYSTICK_ADDED:
+			{
+				bool is_new = false;
+				int slot = FeJoystick::add_device( sdl_ev.jdevice.which, &is_new );
+				if ( ( slot >= 0 ) && is_new )
+				{
+					FeEvent ev;
+					ev.type = FeEvent::JoystickConnected;
+					ev.joystickConnect.joystickId = static_cast<unsigned int>( slot );
+					m_pending_events.push_back( ev );
+				}
+			}
+			break;
+
+		case SDL_EVENT_JOYSTICK_REMOVED:
+			{
+				int slot = FeJoystick::remove_device( sdl_ev.jdevice.which );
+				if ( slot >= 0 )
+				{
+					FeEvent ev;
+					ev.type = FeEvent::JoystickDisconnected;
+					ev.joystickConnect.joystickId = static_cast<unsigned int>( slot );
+					m_pending_events.push_back( ev );
+				}
+			}
+			break;
+
+		case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+			FeJoystick::translate_axis( sdl_ev.jaxis.which, sdl_ev.jaxis.axis,
+				sdl_ev.jaxis.value, m_pending_events );
+			break;
+
+		case SDL_EVENT_JOYSTICK_HAT_MOTION:
+			FeJoystick::translate_hat( sdl_ev.jhat.which, sdl_ev.jhat.hat,
+				sdl_ev.jhat.value, m_pending_events );
+			break;
+
+		case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+		case SDL_EVENT_JOYSTICK_BUTTON_UP:
+			FeJoystick::translate_button( sdl_ev.jbutton.which, sdl_ev.jbutton.button,
+				( sdl_ev.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN ), m_pending_events );
+			break;
+
+		default:
+			break;
+		}
+	}
+}
+
+bool FeWindow::pollEvent( FeEvent &e )
+{
+	if ( !m_window )
+		return false;
+
+	if ( m_pending_events.empty() )
+		pump_sdl_events();
+
+	if ( m_pending_events.empty() )
+		return false;
+
+	e = m_pending_events.front();
+	m_pending_events.erase( m_pending_events.begin() );
+	return true;
 }

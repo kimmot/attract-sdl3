@@ -24,14 +24,12 @@
 #include "fe_util.hpp"
 #include <iostream>
 #include <cstring>
-#include <SFML/Graphics/Shader.hpp>
-#include <SFML/Window/Context.hpp>
+#include <SDL3/SDL.h>
 
 #ifdef USE_GLES
-#include <GLES/gl.h>
-#include <GLES/glext.h>
+#include <SDL3/SDL_opengles2.h>
 #else
-#include <SFML/OpenGL.hpp>
+#include <SDL3/SDL_opengl.h>
 #endif
 
 void process_args( int argc, char *argv[],
@@ -271,20 +269,52 @@ void process_args( int argc, char *argv[],
 			fe_print_version();
 			FeLog() << std::endl;
 
-			sf::Context c; // initializes GL so glGetString() call will work
+			SDL_SetHintWithPriority( SDL_HINT_VIDEO_DRIVER, "wayland", SDL_HINT_DEFAULT );
+			if ( SDL_Init( SDL_INIT_VIDEO ) )
+			{
+				SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 3 );
+				SDL_GL_SetAttribute( SDL_GL_CONTEXT_MINOR_VERSION, 3 );
+				SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY );
 
-			FeLog() << "OpenGL " << glGetString( GL_VERSION ) << std::endl
-				<< " - vendor  : " << glGetString( GL_VENDOR ) << std::endl
-				<< " - renderer: " << glGetString( GL_RENDERER ) << std::endl << std::endl;
+				SDL_Window *tmp_win = SDL_CreateWindow( "Attract-Mode", 64, 64,
+					SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN );
+				if ( tmp_win )
+				{
+					SDL_GLContext tmp_ctx = SDL_GL_CreateContext( tmp_win );
+					if ( !tmp_ctx )
+					{
+						SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE );
+						tmp_ctx = SDL_GL_CreateContext( tmp_win );
+					}
 
-			if ( sf::Shader::isAvailable() )
-				FeLog() << "Shaders are available." << std::endl;
-			else
-				FeLog() << "Shaders are not available." << std::endl;
+					if ( tmp_ctx )
+					{
+						SDL_GL_MakeCurrent( tmp_win, tmp_ctx );
+						const GLubyte *ver = glGetString( GL_VERSION );
+						const GLubyte *ven = glGetString( GL_VENDOR );
+						const GLubyte *ren = glGetString( GL_RENDERER );
+						const GLubyte *glsl = glGetString( GL_SHADING_LANGUAGE_VERSION );
+
+						FeLog() << "OpenGL " << ( ver ? reinterpret_cast<const char *>( ver ) : "unknown" ) << std::endl
+							<< " - vendor  : " << ( ven ? reinterpret_cast<const char *>( ven ) : "unknown" ) << std::endl
+							<< " - renderer: " << ( ren ? reinterpret_cast<const char *>( ren ) : "unknown" ) << std::endl
+							<< " - driver  : " << ( SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "unknown" ) << std::endl << std::endl;
+
+						if ( glsl )
+							FeLog() << "Shaders are available (GLSL " << reinterpret_cast<const char *>( glsl ) << ")." << std::endl;
+						else
+							FeLog() << "Shaders are not available." << std::endl;
+
+						SDL_GL_DestroyContext( tmp_ctx );
+					}
+					SDL_DestroyWindow( tmp_win );
+				}
+				SDL_Quit();
+			}
 
 			exit(0);
 		}
-#ifndef SFML_SYSTEM_WINDOWS
+#ifndef _WIN32
 		else if ( strcmp( argv[next_arg], "--console" ) == 0 )
 		{
 			process_console=true;
@@ -335,7 +365,7 @@ void process_args( int argc, char *argv[],
 				<< "     Write log info to the specified file" << std::endl
 				<< "  --loglevel (silent,info,debug)" << std::endl
 				<< "     Set logging level" << std::endl
-#ifndef SFML_SYSTEM_WINDOWS
+#ifndef _WIN32
 				<< "  --console" << std::endl
 				<< "     Enable script console" << std::endl
 #endif

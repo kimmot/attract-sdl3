@@ -23,8 +23,8 @@
 #ifndef FE_INPUT_HPP
 #define FE_INPUT_HPP
 
-#include <SFML/Window/Event.hpp>
-#include <SFML/Graphics/Rect.hpp>
+#include "fe_event.hpp"
+#include "fe_math.hpp"
 #include "fe_base.hpp"
 #include <vector>
 #include <map>
@@ -42,7 +42,7 @@ public:
 		Keyboard=0,
 		Mouse=1,
 		Touch=2,
-		Joystick0=3 // up to sf::Joystick::Count joysticks supported starting from Joystick0
+		Joystick0=3 // up to FeJoystick::Count joysticks supported starting from Joystick0
 	};
 
 	enum MouseCode
@@ -61,7 +61,7 @@ public:
 		JoyZPos, JoyZNeg, JoyRPos, JoyRNeg, JoyUPos, JoyUNeg, JoyVPos, JoyVNeg,
 		JoyPOVXPos, JoyPOVXNeg, JoyPOVYPos, JoyPOVYNeg,
 		JoyUp, JoyDown, JoyLeft, JoyRight,
-		JoyButton0 // up to sf::Joystick::ButtonCount buttons supported starting from JoyButton0
+		JoyButton0 // up to FeJoystick::ButtonCount buttons supported starting from JoyButton0
 	};
 
 	static const char *keyStrings[];
@@ -71,8 +71,8 @@ public:
 	// Construct from a known type and code
 	FeInputSingle( Type t, int code );
 
-	// Construct from an SFML event
-	FeInputSingle( const sf::Event &ev, const sf::IntRect &mc_rect, const int joy_thresh );
+	// Construct from an FeEvent
+	FeInputSingle( const FeEvent &ev, const FeIntRect &mc_rect, const int joy_thresh );
 
 	// Construct from a config string
 	FeInputSingle( const std::string &str );
@@ -184,7 +184,7 @@ public:
 
 	FeInputMap();
 
-	Command map_input( const sf::Event &, const sf::IntRect &mc_rect, const int joy_thresh );
+	Command map_input( const FeEvent &, const FeIntRect &mc_rect, const int joy_thresh );
 
 	Command input_conflict_check( const FeInputMapEntry &e );
 

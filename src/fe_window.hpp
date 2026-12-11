@@ -1,7 +1,7 @@
 /*
  *
  *  Attract-Mode frontend
- *  Copyright (C) 2013-2014 Andrew Mickelson
+ *  Copyright (C) 2013-2026 Andrew Mickelson
  *
  *  This file is part of Attract-Mode.
  *
@@ -23,7 +23,12 @@
 #ifndef FE_WINDOW_HPP
 #define FE_WINDOW_HPP
 
-#include <SFML/Graphics/RenderWindow.hpp>
+#include <vector>
+#include "fe_event.hpp"
+#include "fe_math.hpp"
+
+struct SDL_Window;
+typedef struct SDL_GLContextState *SDL_GLContext;
 
 class FeSettings;
 
@@ -33,23 +38,31 @@ class FeWindow
 	friend void wait_callback( void *o );
 
 protected:
-	sf::RenderWindow *m_window;
+	SDL_Window *m_window;
+	SDL_GLContext m_gl_ctx;
 	FeSettings &m_fes;
 	unsigned int m_running_pid;
 	void *m_running_wnd;
 
 private:
-#if defined(SFML_SYSTEM_WINDOWS)
-	sf::RenderWindow m_blackout;
+#ifdef _WIN32
+	SDL_Window *m_blackout;
 #endif
 	int m_win_mode;
+	bool m_is_open;
+	bool m_key_repeat;
+	bool m_sdl_initialized;
+	FeVector2i m_rel_mouse_pos;
+	std::vector<FeEvent> m_pending_events;
+
+	void pump_sdl_events();
 
 public:
 	FeWindow( FeSettings &fes );
 	~FeWindow();
 
 	void initial_create();		// first time window creation
-	bool run();						// run the currently selected game (blocking). returns false if window closed in the interim
+	bool run();					// run the currently selected game (blocking). returns false if window closed in the interim
 	void on_exit();				// called before exiting frontend
 
 	// return true if there is another process (i.e. a paused emulator) that we are currently running
@@ -61,10 +74,20 @@ public:
 	bool isOpen();
 
 	void clear();
-	void draw( const sf::Drawable &d, const sf::RenderStates &t=sf::RenderStates::Default );
-	bool pollEvent( sf::Event &e );
+	bool pollEvent( FeEvent &e );
 
-	sf::RenderWindow &get_win();
+	FeVector2u getSize() const;
+	FeVector2u getPixelSize() const;
+	FeVector2i getPosition() const;
+	void setMousePosition( const FeVector2i &pos );
+	void setKeyRepeatEnabled( bool enabled );
+	void startTextInput();
+	void stopTextInput();
+
+	void hide_for_launch();
+	void restore_after_launch();
+
+	SDL_Window *get_sdl_window() const { return m_window; }
 };
 
 #endif

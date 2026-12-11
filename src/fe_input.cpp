@@ -28,23 +28,15 @@
 #include <cstring>
 #include <cmath>
 #include <set>
-#include <SFML/Window/VideoMode.hpp>
-#include <SFML/System/Vector2.hpp>
-
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 )) // touch support sfml >= 2.2
-#include <SFML/Window/Touch.hpp>
-#endif
 
 namespace
 {
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 )) // touch support sfml >= 2.2
 	// globals to track when last touch event "began"
 	//
-	sf::Event g_last_touch;
+	FeEvent g_last_touch;
 	bool g_touch_moved=false;
-#endif
 
-	static std::vector< int > g_joyfemap( sf::Joystick::Count, 0 );
+	static std::vector< int > g_joyfemap( FeJoystick::Count, 0 );
 
 	int joymap2feid( int raw_id )
 	{
@@ -53,7 +45,7 @@ namespace
 
 	int joymap2raw( int config_id )
 	{
-		for ( size_t i=0; i<sf::Joystick::Count; i++ )
+		for ( size_t i=0; i<FeJoystick::Count; i++ )
 		{
 			if ( g_joyfemap[i] == config_id )
 				return i;
@@ -64,20 +56,15 @@ namespace
 
 	void joy_raw_map_init( const std::vector < std::pair < int, std::string > > &joy_config )
 	{
-//
-// sf::Joystick::getIdentification() only available if SFML version is >= 2.2
-//
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ))
-
 		size_t i=0;
 		std::vector < std::pair < int, std::string > >::iterator itr;
 		std::vector < std::pair < int, std::string  > > wl = joy_config;
-		bool mapped[ sf::Joystick::Count ];
+		bool mapped[ FeJoystick::Count ];
 
 		// clear map structure
-		for ( i=0; i< sf::Joystick::Count; i++ )
+		for ( i=0; i< FeJoystick::Count; i++ )
 		{
-			g_joyfemap[i] = sf::Joystick::Count-1;
+			g_joyfemap[i] = FeJoystick::Count-1;
 			mapped[i] = false;
 		}
 
@@ -85,15 +72,15 @@ namespace
 		for ( itr = wl.begin(); itr != wl.end(); ++itr )
 			mapped[ (*itr).first ] = true;
 
-		sf::Joystick::update();
+		FeJoystick::update();
 
 		// update the map structure using supplied joy_config
 		//
-		for ( i=0; i< sf::Joystick::Count; i++ )
+		for ( i=0; i< FeJoystick::Count; i++ )
 		{
-			if ( sf::Joystick::isConnected( i ) )
+			if ( FeJoystick::isConnected( i ) )
 			{
-				std::string name = sf::Joystick::getIdentification( i ).name.toAnsiString();
+				std::string name = FeJoystick::getName( i );
 
 				for ( itr = wl.begin(); itr != wl.end(); ++itr )
 				{
@@ -108,11 +95,11 @@ namespace
 		}
 
 		// Put any remaining unmapped joysticks in the lowest available "Default" slot
-		for ( i=0; i< sf::Joystick::Count; i++ )
+		for ( i=0; i< FeJoystick::Count; i++ )
 		{
-			if (( g_joyfemap[i] == sf::Joystick::Count-1 ) && ( sf::Joystick::isConnected( i ) ))
+			if (( g_joyfemap[i] == FeJoystick::Count-1 ) && ( FeJoystick::isConnected( i ) ))
 			{
-				for ( size_t j=0; j< sf::Joystick::Count; j++ )
+				for ( size_t j=0; j< FeJoystick::Count; j++ )
 				{
 					if ( !mapped[j] )
 					{
@@ -125,18 +112,14 @@ namespace
 		}
 
 		FeDebug() << "Joysticks after mapping: " << std::endl;
-		for ( i=0; i<sf::Joystick::Count; i++ )
+		for ( i=0; i<FeJoystick::Count; i++ )
 			FeDebug() << "ID: " << i << " => Joy" << g_joyfemap[i] << "("
-				<< sf::Joystick::getIdentification(i).name.toAnsiString()
+				<< FeJoystick::getName(i)
 				<< ")" << std::endl;
-#else // sfml < 2.2
-		for ( size_t i=0; i< sf::Joystick::Count; i++ )
-			g_joyfemap[i] = i;
-#endif
 	}
 };
 
-// Needs to stay aligned with sf::Keyboard
+// Needs to stay aligned with FeKey::Code
 //
 const char *FeInputSingle::keyStrings[] =
 {
@@ -304,74 +287,74 @@ FeInputSingle::FeInputSingle( Type t, int c )
 {
 }
 
-FeInputSingle::FeInputSingle( const sf::Event &e, const sf::IntRect &mc_rect, const int joy_thresh )
+FeInputSingle::FeInputSingle( const FeEvent &e, const FeIntRect &mc_rect, const int joy_thresh )
 	: m_type( Unsupported ),
 	m_code( 0 )
 {
 	switch ( e.type )
 	{
-		case sf::Event::KeyPressed:
-			if ( e.key.code != sf::Keyboard::Unknown )
+		case FeEvent::KeyPressed:
+			if ( e.key.code != FeKey::Unknown )
 			{
 				m_type = Keyboard;
 				m_code = e.key.code;
 			}
 			break;
 
-		case sf::Event::JoystickButtonPressed:
+		case FeEvent::JoystickButtonPressed:
 			m_type = (Type)(Joystick0 + joymap2feid( e.joystickButton.joystickId ));
 			m_code = JoyButton0 + e.joystickButton.button;
 			break;
 
-		case sf::Event::JoystickMoved:
+		case FeEvent::JoystickMoved:
 			if ( std::abs( e.joystickMove.position ) > joy_thresh )
 			{
 				switch ( e.joystickMove.axis )
 				{
-					case sf::Joystick::X:
+					case FeJoystick::X:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyRight : JoyLeft;
 						break;
 
-					case sf::Joystick::Y:
+					case FeJoystick::Y:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyDown : JoyUp;
 						break;
 
-#ifdef SFML_SYSTEM_LINUX
+#ifdef __linux__
 					//
-					// On Linux, SFML's Z and R axes are mapped to Throttle and Rudder controls
-					// They seem to rest at -100 and go up to 100
+					// On Linux, Z and R axes are mapped to Throttle and Rudder controls
+					// They rest at -100 and go up to 100
 					//
-					case sf::Joystick::Z:
-					case sf::Joystick::R:
+					case FeJoystick::Z:
+					case FeJoystick::R:
 						if ( e.joystickMove.position < 0 )
 							return;
 
-						m_code = ( e.joystickMove.axis == sf::Joystick::Z )
+						m_code = ( e.joystickMove.axis == FeJoystick::Z )
 							? JoyZPos : JoyRPos;
 						break;
 #else
-					case sf::Joystick::Z:
+					case FeJoystick::Z:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyZPos : JoyZNeg;
 						break;
 
-					case sf::Joystick::R:
+					case FeJoystick::R:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyRPos : JoyRNeg;
 						break;
 #endif
 
-					case sf::Joystick::U:
+					case FeJoystick::U:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyUPos : JoyUNeg;
 						break;
 
-					case sf::Joystick::V:
+					case FeJoystick::V:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyVPos : JoyVNeg;
 						break;
 
-					case sf::Joystick::PovX:
+					case FeJoystick::PovX:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyPOVXPos : JoyPOVXNeg;
 						break;
 
-					case sf::Joystick::PovY:
+					case FeJoystick::PovY:
 						m_code = ( e.joystickMove.position > 0 ) ? JoyPOVYPos : JoyPOVYNeg;
 						break;
 
@@ -384,7 +367,7 @@ FeInputSingle::FeInputSingle( const sf::Event &e, const sf::IntRect &mc_rect, co
 			}
 			break;
 
-		case sf::Event::MouseMoved:
+		case FeEvent::MouseMoved:
 			if ( e.mouseMove.x < mc_rect.left )
 			{
 				m_type = Mouse;
@@ -407,7 +390,7 @@ FeInputSingle::FeInputSingle( const sf::Event &e, const sf::IntRect &mc_rect, co
 			}
 			break;
 
-		case sf::Event::MouseWheelMoved:
+		case FeEvent::MouseWheelMoved:
 			m_type = Mouse;
 			if ( e.mouseWheel.delta > 0 )
 				m_code=MouseWheelUp;
@@ -415,14 +398,14 @@ FeInputSingle::FeInputSingle( const sf::Event &e, const sf::IntRect &mc_rect, co
 				m_code=MouseWheelDown;
 			break;
 
-		case sf::Event::MouseButtonPressed:
+		case FeEvent::MouseButtonPressed:
 			switch ( e.mouseButton.button )
 			{
-				case sf::Mouse::Left: m_code=MouseBLeft; break;
-				case sf::Mouse::Right: m_code=MouseBRight; break;
-				case sf::Mouse::Middle: m_code=MouseBMiddle; break;
-				case sf::Mouse::XButton1: m_code=MouseBX1; break;
-				case sf::Mouse::XButton2: m_code=MouseBX2; break;
+				case FeMouse::Left: m_code=MouseBLeft; break;
+				case FeMouse::Right: m_code=MouseBRight; break;
+				case FeMouse::Middle: m_code=MouseBMiddle; break;
+				case FeMouse::XButton1: m_code=MouseBX1; break;
+				case FeMouse::XButton2: m_code=MouseBX2; break;
 				default:
 					ASSERT( 0 ); // unhandled mouse button encountered
 					return;
@@ -430,8 +413,7 @@ FeInputSingle::FeInputSingle( const sf::Event &e, const sf::IntRect &mc_rect, co
 			m_type = Mouse;
 			break;
 
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 )) // touch support sfml >= 2.2
-		case sf::Event::TouchMoved:
+		case FeEvent::TouchMoved:
 			{
 				const int THRESH = 100;
 				int diff_x = e.touch.x - g_last_touch.touch.x;
@@ -464,19 +446,18 @@ FeInputSingle::FeInputSingle( const sf::Event &e, const sf::IntRect &mc_rect, co
 			}
 			break;
 
-		case sf::Event::TouchBegan:
+		case FeEvent::TouchBegan:
 			g_touch_moved = false;
 			g_last_touch = e;
 			break;
 
-		case sf::Event::TouchEnded:
+		case FeEvent::TouchEnded:
 			if ( !g_touch_moved )
 			{
 				m_code = Tap;
 				m_type = Touch;
 			}
 			break;
-#endif
 
 		default:
 			break;
@@ -623,26 +604,24 @@ bool FeInputSingle::get_current_state( int joy_thresh ) const
 	if ( m_type == Unsupported )
 		return false;
 	else if ( m_type == Keyboard )
-		return sf::Keyboard::isKeyPressed( (sf::Keyboard::Key)m_code );
+		return FeKeyboard::isKeyPressed( m_code );
 	else if ( m_type == Mouse )
 	{
 		switch ( m_code )
 		{
-		case MouseBLeft: return sf::Mouse::isButtonPressed( sf::Mouse::Left );
-		case MouseBRight: return sf::Mouse::isButtonPressed( sf::Mouse::Right );
-		case MouseBMiddle: return sf::Mouse::isButtonPressed( sf::Mouse::Middle );
-		case MouseBX1: return sf::Mouse::isButtonPressed( sf::Mouse::XButton1 );
-		case MouseBX2: return sf::Mouse::isButtonPressed( sf::Mouse::XButton2 );
+		case MouseBLeft: return FeMouse::isButtonPressed( FeMouse::Left );
+		case MouseBRight: return FeMouse::isButtonPressed( FeMouse::Right );
+		case MouseBMiddle: return FeMouse::isButtonPressed( FeMouse::Middle );
+		case MouseBX1: return FeMouse::isButtonPressed( FeMouse::XButton1 );
+		case MouseBX2: return FeMouse::isButtonPressed( FeMouse::XButton2 );
 		default: return false; // mouse moves and wheels are not supported
 		}
 	}
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 )) // touch support sfml >= 2.2
 	else if ( m_type == Touch )
-		return sf::Touch::isDown( 0 );
-#endif
+		return FeTouch::isDown();
 	else // Joysticks
 	{
-		sf::Joystick::update();
+		FeJoystick::update();
 
 		int id = joymap2raw( m_type - Joystick0 );
 
@@ -650,27 +629,27 @@ bool FeInputSingle::get_current_state( int joy_thresh ) const
 		{
 			switch ( m_code )
 			{
-				case JoyLeft: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::X ) > joy_thresh );
-				case JoyRight: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::X ) > joy_thresh );
-				case JoyUp: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::Y ) > joy_thresh );
-				case JoyDown: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::Y ) > joy_thresh );
-				case JoyZPos: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::Z ) > joy_thresh );
-				case JoyZNeg: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::Z ) > joy_thresh );
-				case JoyRPos: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::R ) > joy_thresh );
-				case JoyRNeg: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::R ) > joy_thresh );
-				case JoyUPos: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::U ) > joy_thresh );
-				case JoyUNeg: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::U ) > joy_thresh );
-				case JoyVPos: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::V ) > joy_thresh );
-				case JoyVNeg: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::V ) > joy_thresh );
-				case JoyPOVXPos: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::PovX ) > joy_thresh );
-				case JoyPOVXNeg: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::PovX ) > joy_thresh );
-				case JoyPOVYPos: return ( sf::Joystick::getAxisPosition( id, sf::Joystick::PovY ) > joy_thresh );
-				case JoyPOVYNeg: return ( -sf::Joystick::getAxisPosition( id, sf::Joystick::PovY ) > joy_thresh );
+				case JoyLeft: return ( -FeJoystick::getAxisPosition( id, FeJoystick::X ) > joy_thresh );
+				case JoyRight: return ( FeJoystick::getAxisPosition( id, FeJoystick::X ) > joy_thresh );
+				case JoyUp: return ( -FeJoystick::getAxisPosition( id, FeJoystick::Y ) > joy_thresh );
+				case JoyDown: return ( FeJoystick::getAxisPosition( id, FeJoystick::Y ) > joy_thresh );
+				case JoyZPos: return ( FeJoystick::getAxisPosition( id, FeJoystick::Z ) > joy_thresh );
+				case JoyZNeg: return ( -FeJoystick::getAxisPosition( id, FeJoystick::Z ) > joy_thresh );
+				case JoyRPos: return ( FeJoystick::getAxisPosition( id, FeJoystick::R ) > joy_thresh );
+				case JoyRNeg: return ( -FeJoystick::getAxisPosition( id, FeJoystick::R ) > joy_thresh );
+				case JoyUPos: return ( FeJoystick::getAxisPosition( id, FeJoystick::U ) > joy_thresh );
+				case JoyUNeg: return ( -FeJoystick::getAxisPosition( id, FeJoystick::U ) > joy_thresh );
+				case JoyVPos: return ( FeJoystick::getAxisPosition( id, FeJoystick::V ) > joy_thresh );
+				case JoyVNeg: return ( -FeJoystick::getAxisPosition( id, FeJoystick::V ) > joy_thresh );
+				case JoyPOVXPos: return ( FeJoystick::getAxisPosition( id, FeJoystick::PovX ) > joy_thresh );
+				case JoyPOVXNeg: return ( -FeJoystick::getAxisPosition( id, FeJoystick::PovX ) > joy_thresh );
+				case JoyPOVYPos: return ( FeJoystick::getAxisPosition( id, FeJoystick::PovY ) > joy_thresh );
+				case JoyPOVYNeg: return ( -FeJoystick::getAxisPosition( id, FeJoystick::PovY ) > joy_thresh );
 				default: return false;
 			}
 		}
 		else
-			return sf::Joystick::isButtonPressed( id, m_code - JoyButton0 );
+			return FeJoystick::isButtonPressed( id, m_code - JoyButton0 );
 	}
 }
 
@@ -679,36 +658,36 @@ int FeInputSingle::get_current_pos() const
 	if ( m_type == Mouse )
 	{
 		if (( m_code == MouseUp ) || ( m_code == MouseDown ))
-			return sf::Mouse::getPosition().y;
+			return FeMouse::getPosition().y;
 		else if (( m_code == MouseLeft ) || ( m_code == MouseRight ))
-			return sf::Mouse::getPosition().x;
+			return FeMouse::getPosition().x;
 	}
 	else if (( m_type >= Joystick0 ) && ( m_code < JoyButton0 ))
 	{
 		// return the joystick position on the specified axis
-		sf::Joystick::update();
+		FeJoystick::update();
 
 		int temp = 0;
 		int id = joymap2raw( m_type - Joystick0 );
 
 		switch ( m_code )
 		{
-			case JoyLeft: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::X ); break;
-			case JoyRight: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::X ); break;
-			case JoyUp: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::Y ); break;
-			case JoyDown: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::Y ); break;
-			case JoyZPos: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::Z ); break;
-			case JoyZNeg: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::Z ); break;
-			case JoyRPos: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::R ); break;
-			case JoyRNeg: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::R ); break;
-			case JoyUPos: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::U ); break;
-			case JoyUNeg: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::U ); break;
-			case JoyVPos: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::V ); break;
-			case JoyVNeg: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::V ); break;
-			case JoyPOVXPos: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::PovX ); break;
-			case JoyPOVXNeg: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::PovX ); break;
-			case JoyPOVYPos: temp = sf::Joystick::getAxisPosition( id, sf::Joystick::PovY ); break;
-			case JoyPOVYNeg: temp = -sf::Joystick::getAxisPosition( id, sf::Joystick::PovY ); break;
+			case JoyLeft: temp = -FeJoystick::getAxisPosition( id, FeJoystick::X ); break;
+			case JoyRight: temp = FeJoystick::getAxisPosition( id, FeJoystick::X ); break;
+			case JoyUp: temp = -FeJoystick::getAxisPosition( id, FeJoystick::Y ); break;
+			case JoyDown: temp = FeJoystick::getAxisPosition( id, FeJoystick::Y ); break;
+			case JoyZPos: temp = FeJoystick::getAxisPosition( id, FeJoystick::Z ); break;
+			case JoyZNeg: temp = -FeJoystick::getAxisPosition( id, FeJoystick::Z ); break;
+			case JoyRPos: temp = FeJoystick::getAxisPosition( id, FeJoystick::R ); break;
+			case JoyRNeg: temp = -FeJoystick::getAxisPosition( id, FeJoystick::R ); break;
+			case JoyUPos: temp = FeJoystick::getAxisPosition( id, FeJoystick::U ); break;
+			case JoyUNeg: temp = -FeJoystick::getAxisPosition( id, FeJoystick::U ); break;
+			case JoyVPos: temp = FeJoystick::getAxisPosition( id, FeJoystick::V ); break;
+			case JoyVNeg: temp = -FeJoystick::getAxisPosition( id, FeJoystick::V ); break;
+			case JoyPOVXPos: temp = FeJoystick::getAxisPosition( id, FeJoystick::PovX ); break;
+			case JoyPOVXNeg: temp = -FeJoystick::getAxisPosition( id, FeJoystick::PovX ); break;
+			case JoyPOVYPos: temp = FeJoystick::getAxisPosition( id, FeJoystick::PovY ); break;
+			case JoyPOVYNeg: temp = -FeJoystick::getAxisPosition( id, FeJoystick::PovY ); break;
 			default: break;
 		}
 
@@ -720,15 +699,13 @@ int FeInputSingle::get_current_pos() const
 
 std::string FeInputSingle::get_joy_name() const
 {
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ))
 	if ( m_type >= Joystick0 )
 	{
 		int raw_id = joymap2raw( m_type - Joystick0 );
 
-		if ( sf::Joystick::isConnected( raw_id ) )
-			return sf::Joystick::getIdentification( raw_id ).name.toAnsiString();
+		if ( FeJoystick::isConnected( raw_id ) )
+			return FeJoystick::getName( raw_id );
 	}
-#endif
 	return "";
 }
 
@@ -1013,21 +990,21 @@ void FeInputMap::initialize_mappings()
 		struct DefaultMappings { FeInputSingle::Type type; int code; Command comm; };
 		DefaultMappings dmap[] =
 		{
-			{ FeInputSingle::Keyboard,    sf::Keyboard::Escape,        Back },
+			{ FeInputSingle::Keyboard,    FeKey::Escape,               Back },
 			{ FeInputSingle::Joystick0,   FeInputSingle::JoyButton0+1, Back },
-			{ FeInputSingle::Keyboard,    sf::Keyboard::Up,            Up },
+			{ FeInputSingle::Keyboard,    FeKey::Up,                   Up },
 			{ FeInputSingle::Joystick0,   FeInputSingle::JoyUp,        Up },
-			{ FeInputSingle::Keyboard,    sf::Keyboard::Down,          Down },
+			{ FeInputSingle::Keyboard,    FeKey::Down,                 Down },
 			{ FeInputSingle::Joystick0,   FeInputSingle::JoyDown,      Down },
-			{ FeInputSingle::Keyboard,    sf::Keyboard::Left,          Left },
+			{ FeInputSingle::Keyboard,    FeKey::Left,                 Left },
 			{ FeInputSingle::Joystick0,   FeInputSingle::JoyLeft,      Left },
-			{ FeInputSingle::Keyboard,    sf::Keyboard::Right,         Right },
+			{ FeInputSingle::Keyboard,    FeKey::Right,                Right },
 			{ FeInputSingle::Joystick0,   FeInputSingle::JoyRight,     Right },
-			{ FeInputSingle::Keyboard,    sf::Keyboard::Return,        Select },
-			{ FeInputSingle::Keyboard,    sf::Keyboard::LControl,      Select },
+			{ FeInputSingle::Keyboard,    FeKey::Return,               Select },
+			{ FeInputSingle::Keyboard,    FeKey::LControl,             Select },
 			{ FeInputSingle::Joystick0,   FeInputSingle::JoyButton0,   Select },
 
-#ifdef SFML_SYSTEM_ANDROID
+#ifdef __ANDROID__
 			{ FeInputSingle::Touch,       FeInputSingle::SwipeUp,      Up },
 			{ FeInputSingle::Touch,       FeInputSingle::SwipeDown,    Down },
 			{ FeInputSingle::Touch,       FeInputSingle::SwipeLeft,    Left },
@@ -1035,7 +1012,7 @@ void FeInputMap::initialize_mappings()
 			{ FeInputSingle::Touch,       FeInputSingle::Tap,          Select },
 #endif
 
-			{ FeInputSingle::Unsupported, sf::Keyboard::Unknown,     LAST_COMMAND }	// keep as last
+			{ FeInputSingle::Unsupported, FeKey::Unknown,              LAST_COMMAND }	// keep as last
 		};
 
 		int i=0;
@@ -1131,17 +1108,17 @@ FeInputMap::Command FeInputMap::get_command_from_tracked_keys( const int joy_thr
 	return retval;
 }
 
-FeInputMap::Command FeInputMap::map_input( const sf::Event &e, const sf::IntRect &mc_rect, const int joy_thresh )
+FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc_rect, const int joy_thresh )
 {
 	FeInputSingle index( e, mc_rect, joy_thresh );
 
 	switch ( e.type )
 	{
-	case sf::Event::Closed:
+	case FeEvent::Closed:
 		m_tracked_keys.clear();
 		return ExitToDesktop;
 
-	case sf::Event::JoystickMoved:
+	case FeEvent::JoystickMoved:
 		{
 			//
 			// Test that this is a release of a tracked key (joystick axis)
@@ -1156,19 +1133,19 @@ FeInputMap::Command FeInputMap::map_input( const sf::Event &e, const sf::IntRect
 		}
 		break;
 
-	case sf::Event::KeyReleased:
-	case sf::Event::JoystickButtonReleased:
-	case sf::Event::MouseButtonReleased:
+	case FeEvent::KeyReleased:
+	case FeEvent::JoystickButtonReleased:
+	case FeEvent::MouseButtonReleased:
 		{
 			//
 			// Test that this is a release of a tracked key (button)
 			//
-			sf::Event te = e;
+			FeEvent te = e;
 			switch ( e.type )
 			{
-			case sf::Event::KeyReleased: te.type = sf::Event::KeyPressed; break;
-			case sf::Event::JoystickButtonReleased: te.type = sf::Event::JoystickButtonPressed; break;
-			case sf::Event::MouseButtonReleased: te.type = sf::Event::MouseButtonPressed; break;
+			case FeEvent::KeyReleased: te.type = FeEvent::KeyPressed; break;
+			case FeEvent::JoystickButtonReleased: te.type = FeEvent::JoystickButtonPressed; break;
+			case FeEvent::MouseButtonReleased: te.type = FeEvent::MouseButtonPressed; break;
 			default: ASSERT( 0 ); break;
 			}
 
@@ -1182,10 +1159,8 @@ FeInputMap::Command FeInputMap::map_input( const sf::Event &e, const sf::IntRect
 		}
 		break;
 
-	case sf::Event::MouseMoved:
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 )) // touch support sfml >= 2.2
-	case sf::Event::TouchEnded:
-#endif
+	case FeEvent::MouseMoved:
+	case FeEvent::TouchEnded:
 		{
 			m_tracked_keys.insert( index );
 			FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
@@ -1409,7 +1384,7 @@ int FeInputMap::process_setting( const std::string &setting,
 			std::string joy_name;
 			token_helper( value, pos, joy_name );
 
-			if (( num >= 0 ) && ( num <= sf::Joystick::Count ))
+			if (( num >= 0 ) && ( num <= (int)FeJoystick::Count ))
 				m_joy_config.push_back( std::pair<int, std::string>( num, joy_name ) );
 		}
 

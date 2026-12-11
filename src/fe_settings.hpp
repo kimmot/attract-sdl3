@@ -203,7 +203,7 @@ private:
 	FeLayoutInfo m_intro_params;
 	FeLayoutInfo m_current_layout_params; // copy of current layout params (w/ per display params as well)
 	FeLayoutInfo m_display_menu_per_display_params; // stores only the 'per_display' params for the display menu
-	sf::IntRect m_mousecap_rect;
+	FeIntRect m_mousecap_rect;
 
 	int m_current_display; // -1 if we are currently showing the 'displays menu' w/ custom layout
 	FeBaseConfigurable *m_current_config_object;
@@ -299,9 +299,9 @@ public:
 	void load();
 	void save_state();
 
-	FeInputMap::Command map_input( const sf::Event &e );
+	FeInputMap::Command map_input( const FeEvent &e );
 
-	void get_input_config_metrics( sf::IntRect &mousecap_rect, int &joy_thresh );
+	void get_input_config_metrics( FeIntRect &mousecap_rect, int &joy_thresh );
 	FeInputMap::Command input_conflict_check( const FeInputMapEntry &e );
 
 	// for use with Up, Down, Left, Right, Back commands to get what they are actually mapped to

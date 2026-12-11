@@ -26,7 +26,6 @@
 #include "fe_util.hpp"
 #include "fe_vm.hpp"
 
-#include <SFML/Graphics/Shader.hpp>
 #ifndef NO_MOVIE
 #include "media.hpp"
 #endif
@@ -1547,15 +1546,11 @@ void FeInputJoysticksMenu::get_options( FeConfigContext &ctx )
 	ctx.fe_settings.get_resource( "Default", default_str );
 	values.push_back( default_str ); // we assume this is the first entry in the vector
 
-	//
-	// sf::Joystick::getIdentification() only available if SFML version is >= 2.2
-	//
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ))
-	for ( size_t i=0; i < sf::Joystick::Count; i++ )
+	for ( size_t i=0; i < FeJoystick::Count; i++ )
 	{
-		if ( sf::Joystick::isConnected( i ) )
+		if ( FeJoystick::isConnected( i ) )
 		{
-			std::string temp = sf::Joystick::getIdentification( i ).name.toAnsiString();
+			std::string temp = FeJoystick::getName( i );
 
 			if ( values_set.find( temp ) == values_set.end() )
 			{
@@ -1564,7 +1559,6 @@ void FeInputJoysticksMenu::get_options( FeConfigContext &ctx )
 			}
 		}
 	}
-#endif
 
 	std::vector < std::pair < int, std::string > >::iterator itr;
 	std::vector < std::pair < int, std::string > > &joy_config = ctx.fe_settings.get_joy_config();
@@ -1578,7 +1572,7 @@ void FeInputJoysticksMenu::get_options( FeConfigContext &ctx )
 		}
 	}
 
-	for ( int i=0; i < sf::Joystick::Count; i++ )
+	for ( int i=0; i < (int)FeJoystick::Count; i++ )
 	{
 		std::string name;
 		std::string value = default_str;
@@ -1603,7 +1597,7 @@ bool FeInputJoysticksMenu::save( FeConfigContext &ctx )
 
 	joy_config.clear();
 
-	for ( size_t i=0; i < sf::Joystick::Count; i++ )
+	for ( size_t i=0; i < FeJoystick::Count; i++ )
 	{
 		if ( ctx.opt_list[ i].get_vindex() != 0 ) // we don't record anything if "Default" is selected for a slot
 			joy_config.push_back( std::pair < int, std::string >( i, ctx.opt_list[i].get_value() ) );
@@ -2042,7 +2036,7 @@ void FeMiscMenu::get_options( FeConfigContext &ctx )
 			"_help_power_saving" );
 	ctx.back_opt().append_vlist( bool_opts );
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	ctx.add_optl( Opt::LIST, "Hide Console",
 		ctx.fe_settings.get_hide_console() ? bool_opts[0] : bool_opts[1],
 		"_help_hide_console" );
@@ -2137,7 +2131,7 @@ bool FeMiscMenu::save( FeConfigContext &ctx )
 	ctx.fe_settings.set_info( FeSettings::PowerSaving,
 			ctx.opt_list[i++].get_vindex() == 0 ? FE_CFG_YES_STR : FE_CFG_NO_STR );
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	ctx.fe_settings.set_info( FeSettings::HideConsole,
 			ctx.opt_list[i++].get_vindex() == 0 ? FE_CFG_YES_STR : FE_CFG_NO_STR );
 #endif

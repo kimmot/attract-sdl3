@@ -131,6 +131,7 @@ _DEP =\
 	fe_time.hpp \
 	fe_utf.hpp \
 	fe_math.hpp \
+	fe_event.hpp \
 	fe_base.hpp \
 	fe_file.hpp \
 	fe_util.hpp \
@@ -166,6 +167,7 @@ _OBJ =\
 	fe_util_sq.o \
 	fe_cmdline.o \
 	fe_info.o \
+	fe_event.o \
 	fe_input.o \
 	fe_romlist.o \
 	fe_settings.o \

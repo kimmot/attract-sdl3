@@ -832,7 +832,7 @@ void FeSettings::load_state()
 	}
 }
 
-FeInputMap::Command FeSettings::map_input( const sf::Event &e )
+FeInputMap::Command FeSettings::map_input( const FeEvent &e )
 {
 	return m_inputmap.map_input( e, m_mousecap_rect, m_joy_thresh );
 }
@@ -842,7 +842,7 @@ FeInputMap::Command FeSettings::input_conflict_check( const FeInputMapEntry &e )
 	return m_inputmap.input_conflict_check( e );
 }
 
-void FeSettings::get_input_config_metrics( sf::IntRect &mousecap_rect, int &joy_thresh )
+void FeSettings::get_input_config_metrics( FeIntRect &mousecap_rect, int &joy_thresh )
 {
 	mousecap_rect = m_mousecap_rect;
 	joy_thresh = m_joy_thresh;
