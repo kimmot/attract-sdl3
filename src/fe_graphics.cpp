@@ -80,13 +80,13 @@ namespace
 
 	const char *DEFAULT_FRAG_SRC =
 		"#version 330 core\n"
-		"uniform sampler2D texture;\n"
+		"uniform sampler2D fe_uTexture;\n"
 		"in vec4 fe_vColor;\n"
 		"in vec4 fe_vTexCoord[1];\n"
 		"out vec4 fe_FragColor;\n"
 		"void main()\n"
 		"{\n"
-		"    fe_FragColor = fe_vColor * texture(texture, fe_vTexCoord[0].xy);\n"
+		"    fe_FragColor = fe_vColor * texture(fe_uTexture, fe_vTexCoord[0].xy);\n"
 		"}\n";
 
 	const FeShaderProgram *get_default_shader()
@@ -244,6 +244,7 @@ namespace
 			body = replace_ident( body, "gl_TexCoord", "fe_vTexCoord" );
 			body = replace_ident( body, "attribute", "in" );
 			body = replace_ident( body, "varying", "out" );
+			body = replace_ident( body, "texture", "fe_uTexture" );
 			body = replace_ident( body, "texture2D", "texture" );
 
 			static const char *VERT_PREAMBLE =
@@ -264,6 +265,7 @@ namespace
 			body = replace_ident( body, "gl_TexCoord", "fe_vTexCoord" );
 			body = replace_ident( body, "gl_FragColor", "fe_FragColor" );
 			body = replace_ident( body, "varying", "in" );
+			body = replace_ident( body, "texture", "fe_uTexture" );
 			body = replace_ident( body, "texture2D", "texture" );
 
 			static const char *FRAG_PREAMBLE =
@@ -291,11 +293,27 @@ namespace
 		fe_gl::GetShaderiv( sh, GL_COMPILE_STATUS, &ok );
 		if ( !ok )
 		{
+			const char *stage = ( type == GL_VERTEX_SHADER ) ? "vertex"
+				: ( type == GL_FRAGMENT_SHADER ) ? "fragment"
+				: "unknown";
+
 			GLint logLen = 0;
 			fe_gl::GetShaderiv( sh, GL_INFO_LOG_LENGTH, &logLen );
 			std::string log( static_cast<size_t>( std::max( logLen, 1 ) ), '\0' );
 			fe_gl::GetShaderInfoLog( sh, logLen, nullptr, log.data() );
-			std::cerr << "OpenGL shader compile error:\n" << log << std::endl;
+
+			std::cerr << "OpenGL " << stage << " shader compile error:\n"
+				<< log.c_str() << "\n--- " << stage << " shader source ---\n";
+			std::istringstream iss( source );
+			std::string line;
+			int lineNum = 1;
+			while ( std::getline( iss, line ) )
+			{
+				std::cerr << lineNum << ": " << line << '\n';
+				++lineNum;
+			}
+			std::cerr << std::flush;
+
 			fe_gl::DeleteShader( sh );
 			return 0;
 		}
@@ -925,12 +943,16 @@ void FeShaderProgram::bind( const float mvp[16], const float texMatrix[16], cons
 	if ( !m_currentTextureUniform.empty() )
 	{
 		GLint loc = fe_gl::GetUniformLocation( m_program, m_currentTextureUniform.c_str() );
+		if ( loc < 0 && m_currentTextureUniform == "texture" )
+			loc = fe_gl::GetUniformLocation( m_program, "fe_uTexture" );
 		if ( loc >= 0 )
 			fe_gl::Uniform1i( loc, 0 );
 	}
 	else
 	{
-		GLint loc = fe_gl::GetUniformLocation( m_program, "texture" );
+		GLint loc = fe_gl::GetUniformLocation( m_program, "fe_uTexture" );
+		if ( loc < 0 )
+			loc = fe_gl::GetUniformLocation( m_program, "texture" );
 		if ( loc >= 0 )
 			fe_gl::Uniform1i( loc, 0 );
 	}
@@ -940,6 +962,8 @@ void FeShaderProgram::bind( const float mvp[16], const float texMatrix[16], cons
 	for ( const auto &binding : m_textureBindings )
 	{
 		GLint loc = fe_gl::GetUniformLocation( m_program, binding.first.c_str() );
+		if ( loc < 0 && binding.first == "texture" )
+			loc = fe_gl::GetUniformLocation( m_program, "fe_uTexture" );
 		if ( loc >= 0 && binding.second && binding.second->getNativeHandle() )
 		{
 			fe_gl::ActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( unit ) );

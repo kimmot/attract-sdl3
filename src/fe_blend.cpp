@@ -25,25 +25,25 @@
 namespace
 {
 	const char *DEFAULT_SHADER_GLSL_MULTIPLIED =
-		"uniform sampler2D texture;"
-		"void main(){"
-		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);"
-		"gl_FragColor = gl_Color * pixel;"
-		"gl_FragColor.xyz *= gl_FragColor.w;}";
+		"uniform sampler2D fe_uTexture;\n"
+		"void main(){\n"
+		"vec4 pixel = texture2D(fe_uTexture, gl_TexCoord[0].xy);\n"
+		"gl_FragColor = gl_Color * pixel;\n"
+		"gl_FragColor.xyz *= gl_FragColor.w;}\n";
 
 	const char *DEFAULT_SHADER_GLSL_OVERLAY =
-		"uniform sampler2D texture;"
-		"void main(){"
-		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);"
-		"gl_FragColor = gl_Color * pixel;"
-		"gl_FragColor = mix(vec4(0.5,0.5,0.5,1.0), gl_FragColor, gl_FragColor.w);}";
+		"uniform sampler2D fe_uTexture;\n"
+		"void main(){\n"
+		"vec4 pixel = texture2D(fe_uTexture, gl_TexCoord[0].xy);\n"
+		"gl_FragColor = gl_Color * pixel;\n"
+		"gl_FragColor = mix(vec4(0.5,0.5,0.5,1.0), gl_FragColor, gl_FragColor.w);}\n";
 
 	const char *DEFAULT_SHADER_GLSL_PREMULTIPLIED =
-		"uniform sampler2D texture;"
-		"void main(){"
-		"vec4 pixel = texture2D(texture, gl_TexCoord[0].xy);"
-		"gl_FragColor = gl_Color * pixel;"
-		"gl_FragColor.xyz *= gl_Color.w * sign(pixel.w);}";
+		"uniform sampler2D fe_uTexture;\n"
+		"void main(){\n"
+		"vec4 pixel = texture2D(fe_uTexture, gl_TexCoord[0].xy);\n"
+		"gl_FragColor = gl_Color * pixel;\n"
+		"gl_FragColor.xyz *= gl_Color.w * sign(pixel.w);}\n";
 
 	FeShaderProgram *default_shader_multiplied = nullptr;
 	FeShaderProgram *default_shader_overlay = nullptr;
