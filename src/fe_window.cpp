@@ -457,6 +457,12 @@ void FeWindow::hide_for_launch()
 	SDL_HideWindow( m_window );
 }
 
+class FeWindowRenderTarget : public FeRenderTarget
+{
+public:
+	FeVector2u getSize() const override { return m_size; }
+};
+
 void FeWindow::restore_after_launch()
 {
 	if ( !m_window )
@@ -470,25 +476,49 @@ void FeWindow::restore_after_launch()
 	SDL_RaiseWindow( m_window );
 	SDL_PumpEvents();
 
+	// Drain transient window events delivered while the launched program was running
+	SDL_Event sdl_ev;
+	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
+	{
+		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED )
+		{
+			FeEvent ev;
+			ev.type = FeEvent::Closed;
+			m_pending_events.push_back( ev );
+		}
+	}
+
+	int w = 0, h = 0;
+	SDL_GetWindowSizeInPixels( m_window, &w, &h );
+
+	int lw = 0, lh = 0;
+	SDL_GetWindowSize( m_window, &lw, &lh );
+
 	if ( m_gl_ctx )
 	{
 		SDL_GL_MakeCurrent( m_window, m_gl_ctx );
 		if ( !SDL_GL_SetSwapInterval( 1 ) )
 			SDL_GL_SetSwapInterval( 0 );
 
-		if ( fe_gl::BindFramebuffer )
-			fe_gl::BindFramebuffer( GL_FRAMEBUFFER, 0 );
+		FeRenderTarget::resetGLState( w, h );
 
-		FeVector2u px = getPixelSize();
-		if ( px.x > 0 && px.y > 0 )
-			glViewport( 0, 0, static_cast<GLsizei>( px.x ), static_cast<GLsizei>( px.y ) );
+		if ( m_render_target )
+			m_render_target->invalidateResources();
+	}
+
+	if ( ( w > 0 ) && ( h > 0 ) )
+	{
+		if ( !m_render_target )
+			m_render_target = std::make_unique<FeWindowRenderTarget>();
+
+		m_render_target->setSize( FeVector2u( static_cast<unsigned int>( w ), static_cast<unsigned int>( h ) ) );
+		const float ortho_w = static_cast<float>( ( lw > 0 ) ? lw : w );
+		const float ortho_h = static_cast<float>( ( lh > 0 ) ? lh : h );
+		m_render_target->setOrtho( 0.f, ortho_w, ortho_h, 0.f );
 	}
 
 	if ( FePresent *fep = FePresent::script_get_fep() )
-	{
-		fep->redraw_surfaces();
-		fep->flag_redraw();
-	}
+		fep->on_window_resized( ( lw > 0 ) ? lw : w, ( lh > 0 ) ? lh : h );
 }
 
 void launch_callback( void *o )
@@ -739,12 +769,6 @@ bool FeWindow::isOpen()
 {
 	return ( m_window != NULL ) && m_is_open;
 }
-
-class FeWindowRenderTarget : public FeRenderTarget
-{
-public:
-	FeVector2u getSize() const override { return m_size; }
-};
 
 void FeWindow::clear()
 {

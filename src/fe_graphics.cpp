@@ -1050,6 +1050,43 @@ void FeRenderTarget::setSize( const FeVector2u &size )
 	setOrtho( 0.f, static_cast<float>( size.x ), static_cast<float>( size.y ), 0.f );
 }
 
+void FeRenderTarget::invalidateResources()
+{
+	destroyResources();
+}
+
+void FeRenderTarget::resetGLState( int width, int height )
+{
+	g_fboStack.clear();
+
+	if ( fe_gl::BindFramebuffer )
+		fe_gl::BindFramebuffer( GL_FRAMEBUFFER, 0 );
+
+	if ( width > 0 && height > 0 )
+		glViewport( 0, 0, static_cast<GLsizei>( width ), static_cast<GLsizei>( height ) );
+
+	glDisable( GL_SCISSOR_TEST );
+	glDisable( GL_DEPTH_TEST );
+	glDisable( GL_CULL_FACE );
+
+	glEnable( GL_BLEND );
+	if ( fe_gl::BlendFuncSeparate )
+		fe_gl::BlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA );
+	if ( fe_gl::BlendEquationSeparate )
+		fe_gl::BlendEquationSeparate( GL_FUNC_ADD, GL_FUNC_ADD );
+
+	if ( fe_gl::BindVertexArray )
+		fe_gl::BindVertexArray( 0 );
+	if ( fe_gl::BindBuffer )
+		fe_gl::BindBuffer( GL_ARRAY_BUFFER, 0 );
+	if ( fe_gl::UseProgram )
+		fe_gl::UseProgram( 0 );
+
+	if ( fe_gl::ActiveTexture )
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
+	glBindTexture( GL_TEXTURE_2D, 0 );
+}
+
 bool FeRenderTarget::setActive( bool active )
 {
 	(void)active;

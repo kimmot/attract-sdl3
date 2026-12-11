@@ -490,16 +490,20 @@ bool FeVideoImp::hw_retrieve_data( AVFrame *f )
 	if ( f->format == AV_PIX_FMT_NONE )
 		return false;
 
-	if ( !(av_pix_fmt_desc_get( (AVPixelFormat)f->format )->flags & AV_PIX_FMT_FLAG_HWACCEL) )
+	const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get( (AVPixelFormat)f->format );
+	if ( !desc || !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL) )
 		return false;
 
 	AVFrame *sw_frame = av_frame_alloc();
 	if ( hwaccel_output_format == AV_PIX_FMT_NONE )
 	{
 		hwaccel_output_format = hw_get_output_format( codec_ctx->hw_frames_ctx );
+		const AVPixFmtDescriptor *out_desc = ( hwaccel_output_format != AV_PIX_FMT_NONE )
+			? av_pix_fmt_desc_get( hwaccel_output_format )
+			: NULL;
 
 		FeDebug() << "HWAccel output pixel format: "
-			<< av_pix_fmt_desc_get( hwaccel_output_format )->name << std::endl;
+			<< ( ( out_desc && out_desc->name ) ? out_desc->name : "unknown" ) << std::endl;
 	}
 
 	sw_frame->format = hwaccel_output_format;
@@ -609,6 +613,7 @@ void FeVideoImp::video_thread()
 	AVFrame *detached_frame = NULL;
 	bool degrading = false;
 	bool do_flush = false;
+	bool decoded_any_frame = false;
 
 	int64_t prev_pts = 0;
 	int64_t prev_duration = 0;
@@ -748,17 +753,65 @@ void FeVideoImp::video_thread()
 					//
 					// decompress packet and put it in our frame queue
 					//
+					auto fallback_to_software = [&]() -> bool
+					{
+#if FE_HWACCEL
+						if ( !codec_ctx || !codec_ctx->hw_device_ctx )
+							return false;
+
+						FeDebug() << "HWAccel decoding failed for "
+							<< ( ( codec && codec->name ) ? codec->name : "video" )
+							<< ", falling back to software decoding" << std::endl;
+
+						av_buffer_unref( &codec_ctx->hw_device_ctx );
+						avcodec_free_context( &codec_ctx );
+						hwaccel_output_format = AV_PIX_FMT_NONE;
+
+						codec_ctx = avcodec_alloc_context3( NULL );
+						if ( !codec_ctx )
+							return false;
+
+						avcodec_parameters_to_context( codec_ctx,
+							m_parent->m_imp->m_format_ctx->streams[stream_id]->codecpar );
+						codec_ctx->workaround_bugs = FF_BUG_AUTODETECT;
+						codec_ctx->thread_count = 1;
+
+						if ( avcodec_open2( codec_ctx, codec, NULL ) < 0 )
+						{
+							avcodec_free_context( &codec_ctx );
+							return false;
+						}
+						return true;
+#else
+						return false;
+#endif
+					};
+
 					int r = avcodec_send_packet( codec_ctx, packet );
 					if (( r < 0 ) && ( r != AVERROR(EAGAIN) ))
 					{
-						char buff[256];
-						av_strerror( r, buff, 256 );
-						FeLog() << "Error decoding video (sending packet): "
-							<< buff << std::endl;
+						if ( !decoded_any_frame && fallback_to_software() )
+						{
+							r = avcodec_send_packet( codec_ctx, packet );
+						}
+						if (( r < 0 ) && ( r != AVERROR(EAGAIN) ))
+						{
+							char buff[256];
+							av_strerror( r, buff, 256 );
+							FeLog() << "Error decoding video (sending packet): "
+								<< buff << std::endl;
+						}
 					}
 
 					AVFrame *raw_frame = av_frame_alloc();
 					r = avcodec_receive_frame( codec_ctx, raw_frame );
+					if (( r != 0 ) && ( r != AVERROR( EAGAIN ) ) && !do_flush
+						&& !decoded_any_frame && fallback_to_software() )
+					{
+						if ( packet )
+							avcodec_send_packet( codec_ctx, packet );
+						r = avcodec_receive_frame( codec_ctx, raw_frame );
+					}
 
 					if ( r != 0 )
 					{
@@ -773,6 +826,7 @@ void FeVideoImp::video_thread()
 					}
 					else
 					{
+						decoded_any_frame = true;
 						raw_frame->pts = raw_frame->best_effort_timestamp;
 
 						if ( raw_frame->pts == AV_NOPTS_VALUE )
@@ -1147,12 +1201,22 @@ bool FeMedia::open( const std::string &archive,
 			av_result = avcodec_open2( codec_ctx, dec, NULL );
 			if ( av_result < 0 )
 			{
+				bool try_sw_fallback = false;
+#if FE_HWACCEL
+				if ( codec_ctx->hw_device_ctx )
+				{
+					FeDebug() << "Hardware video decoding ("
+						<< ( ( dec && dec->name ) ? dec->name : "unknown" )
+						<< ") failed to open for file (trying software): "
+						<< FORMAT_CTX_URL << std::endl;
+					av_buffer_unref( &codec_ctx->hw_device_ctx );
+					try_sw_fallback = true;
+				}
+#endif
 				if ( !prev_dec_name.empty() && (g_decoder.compare( "mmal" ) == 0) )
 				{
 					switch( dec->id )
 					{
-
-
 					case AV_CODEC_ID_VC1:
 					case AV_CODEC_ID_MPEG2VIDEO:
 					case AV_CODEC_ID_H264:
@@ -1160,10 +1224,7 @@ bool FeMedia::open( const std::string &archive,
 						FeLog() << "mmal video decoding (" << dec->name
 							<< ") not supported for file (trying software): "
 							<< FORMAT_CTX_URL << std::endl;
-
-						dec = avcodec_find_decoder_by_name(prev_dec_name.c_str());
-
-						av_result = avcodec_open2( codec_ctx, dec, NULL );
+						try_sw_fallback = true;
 						break;
 
 					default:
@@ -1171,11 +1232,30 @@ bool FeMedia::open( const std::string &archive,
 					}
 				}
 
+				if ( try_sw_fallback )
+				{
+					// Free partially initialized AVCodecContext and re-create a clean software context
+					avcodec_free_context( &codec_ctx );
+					codec_ctx = avcodec_alloc_context3( NULL );
+					if ( codec_ctx )
+					{
+						avcodec_parameters_to_context( codec_ctx, m_imp->m_format_ctx->streams[stream_id]->codecpar );
+						codec_ctx->workaround_bugs = FF_BUG_AUTODETECT;
+						codec_ctx->thread_count = 1;
+
+						if ( !prev_dec_name.empty() )
+							dec = avcodec_find_decoder_by_name( prev_dec_name.c_str() );
+
+						av_result = avcodec_open2( codec_ctx, dec, NULL );
+					}
+				}
+
 				if ( av_result < 0 )
 				{
 					FeLog() << "Could not open video decoder for file: "
 							<< FORMAT_CTX_URL << std::endl;
-					avcodec_free_context( &codec_ctx );
+					if ( codec_ctx )
+						avcodec_free_context( &codec_ctx );
 				}
 			}
 
@@ -1549,6 +1629,9 @@ void try_hw_accel( AVCodecContext *&codec_ctx, FeAVCodec *&dec )
 #endif
 
 #if FE_HWACCEL
+	if ( !codec_ctx || !dec )
+		return;
+
 	for ( int i=0; fe_hw_accels[i] != AV_HWDEVICE_TYPE_NONE; i++ )
 	{
 		if ( ( fe_hw_accels[i] == AV_HWDEVICE_TYPE_CUDA ) && !is_cuda_hwaccel_available() )
@@ -1557,21 +1640,51 @@ void try_hw_accel( AVCodecContext *&codec_ctx, FeAVCodec *&dec )
 		if ( !fe_hwaccel_matches_name( fe_hw_accels[i], g_decoder ) )
 			continue;
 
+		// Verify that the selected codec actually supports this hwaccel device type
+		bool supports_hw = false;
+		for ( int cfg_idx = 0; ; ++cfg_idx )
+		{
+			const AVCodecHWConfig *cfg = avcodec_get_hw_config( dec, cfg_idx );
+			if ( !cfg )
+				break;
+
+			if ( ( cfg->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX )
+				&& ( cfg->device_type == fe_hw_accels[i] ) )
+			{
+				supports_hw = true;
+				break;
+			}
+		}
+
+		if ( !supports_hw )
+		{
+			FeDebug() << "Codec " << ( dec->name ? dec->name : "unknown" )
+				<< " does not support " << fe_hwaccel_display_name( fe_hw_accels[i] )
+				<< ", using software decoding" << std::endl;
+			return;
+		}
+
 		AVBufferRef *device_ctx=NULL;
 		int ret = av_hwdevice_ctx_create( &device_ctx, fe_hw_accels[i], NULL, NULL, 0 );
 
 		if ( ret < 0 )
 		{
+			if ( device_ctx )
+				av_buffer_unref( &device_ctx );
 			FeLog() << "error creating hw device context: "
 				<< fe_hwaccel_display_name( fe_hw_accels[i] ) << std::endl;
 			return;
 		}
+
+		if ( codec_ctx->hw_device_ctx )
+			av_buffer_unref( &codec_ctx->hw_device_ctx );
 
 		codec_ctx->hw_device_ctx = device_ctx; // we are passing our buffer ref on device_ctx to codec_ctx here...
 		codec_ctx->hwaccel_flags = AV_HWACCEL_FLAG_IGNORE_LEVEL;
 
 		FeDebug() << "created hw device: "
 				<< fe_hwaccel_display_name( fe_hw_accels[i] ) << std::endl;
+		return;
 	}
 #endif
 }

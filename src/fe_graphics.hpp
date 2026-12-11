@@ -292,6 +292,9 @@ public:
 
 	void setOrtho( float left, float right, float bottom, float top );
 	void setSize( const FeVector2u &size );
+	void invalidateResources();
+
+	static void resetGLState( int width, int height );
 
 protected:
 	void ensureResources();

@@ -212,6 +212,7 @@ public:
 	virtual void update_to_new_list( int var=0, bool reset_display=false, bool suppress_transition=false ); // NOTE virtual function!
 	void on_end_navigation();
 	void redraw_surfaces();
+	void on_window_resized( int width, int height );
 
 	bool tick(); // run vm on_tick and update videos.  return true if redraw required
 	bool video_tick(); // update videos only. return true if redraw required
