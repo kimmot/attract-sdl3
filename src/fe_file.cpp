@@ -35,19 +35,19 @@ FeFileInputStream::~FeFileInputStream()
 		fclose( m_file );
 }
 
-sf::Int64 FeFileInputStream::read( void *data, sf::Int64 size )
+int64_t FeFileInputStream::read( void *data, int64_t size )
 {
-	if ( m_file )
-		return fread( data, 1, (size_t)size, m_file );
+	if ( m_file && size >= 0 )
+		return static_cast<int64_t>( fread( data, 1, static_cast<size_t>( size ), m_file ) );
 
 	return -1;
 }
 
-sf::Int64 FeFileInputStream::seek( sf::Int64 pos )
+int64_t FeFileInputStream::seek( int64_t pos )
 {
 	if ( m_file )
 	{
-		if ( fseek( m_file, (size_t)pos, SEEK_SET ) )
+		if ( fseek( m_file, static_cast<long>( pos ), SEEK_SET ) )
 			return -1;
 
 		return tell();
@@ -56,21 +56,21 @@ sf::Int64 FeFileInputStream::seek( sf::Int64 pos )
 	return -1;
 }
 
-sf::Int64 FeFileInputStream::tell()
+int64_t FeFileInputStream::tell()
 {
 	if ( m_file )
-		return ftell( m_file );
+		return static_cast<int64_t>( ftell( m_file ) );
 
 	return -1;
 }
 
-sf::Int64 FeFileInputStream::getSize()
+int64_t FeFileInputStream::getSize()
 {
 	if ( m_file )
 	{
-		sf::Int64 pos = tell();
+		int64_t pos = tell();
 		fseek( m_file, 0, SEEK_END );
-		sf::Int64 size = tell();
+		int64_t size = tell();
 		seek( pos );
 		return size;
 	}

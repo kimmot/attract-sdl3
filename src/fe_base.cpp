@@ -30,6 +30,7 @@ extern "C"
 }
 #endif
 
+#include <SDL3/SDL_version.h>
 #include <iomanip>
 #include "nowide/fstream.hpp"
 #include "nowide/iostream.hpp"
@@ -53,7 +54,7 @@ const char *FE_EMULATOR_DEFAULT		= "default-emulator.cfg";
 
 namespace {
 	nowide::ofstream g_logfile;
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	nowide::ofstream g_nullstream( "NUL" );
 #else
 	nowide::ofstream g_nullstream( "/dev/null" );
@@ -125,21 +126,12 @@ void fe_print_version()
 {
 	FeLog() << FE_NAME << " " << FE_VERSION << " ("
 		<< get_OS_string()
-		<< ", SFML " << SFML_VERSION_MAJOR << '.' << SFML_VERSION_MINOR
-#if ( SFML_VERSION_INT >= FE_VERSION_INT( 2, 2, 0 ) )
-		<< "." << SFML_VERSION_PATCH
-#endif
+		<< ", SDL " << SDL_MAJOR_VERSION << '.' << SDL_MINOR_VERSION << '.' << SDL_MICRO_VERSION
 #ifdef USE_FONTCONFIG
 		<< " +FontConfig"
 #endif
-#ifdef USE_XINERAMA
-		<< " +Xinerama"
-#endif
 #ifdef USE_GLES
 		<< " +GLES"
-#endif
-#ifndef NO_SWF
-		<< " +SWF"
 #endif
 #ifdef USE_LIBARCHIVE
 		<< " +7z"
@@ -149,7 +141,7 @@ void fe_print_version()
 #endif
 		<< ") " << std::endl;
 #ifdef NO_MOVIE
-	FeLog() << "No Video, using SFML for Audio." << std::endl;
+	FeLog() << "No Video, using SDL3 for Audio." << std::endl;
 #else
 	print_ffmpeg_version_info();
 #endif

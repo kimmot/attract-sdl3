@@ -30,7 +30,7 @@
 #include <squirrel.h>
 #include <sqstdstring.h>
 
-#include <SFML/System/Clock.hpp>
+#include "fe_time.hpp"
 
 const char *FE_ROMLIST_FILE_EXTENSION	= ".txt";
 const char *FE_FAVOURITE_FILE_EXTENSION = ".tag";
@@ -192,7 +192,7 @@ bool FeRomList::load_romlist( const std::string &path,
 
 	int global_filtered_out_count = 0;
 
-	sf::Clock load_timer;
+	FeClock load_timer;
 
 	bool retval = FeBaseConfigurable::load_from_file(
 			path + m_romlist_name + FE_ROMLIST_FILE_EXTENSION, ";" );
@@ -525,7 +525,7 @@ void FeRomList::get_clone_group( int filter_idx, int idx, std::vector < FeRomInf
 void FeRomList::create_filters(
 	FeDisplayInfo &display )
 {
-	sf::Clock load_timer;
+	FeClock load_timer;
 
 	//
 	// Apply filters

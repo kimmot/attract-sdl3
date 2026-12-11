@@ -21,8 +21,8 @@
  */
 
 #include "fe_util_osx.hpp"
+#include "fe_utf.hpp"
 #include <Cocoa/Cocoa.h>
-#include <SFML/System/Utf.hpp>
 
 namespace
 {
@@ -43,22 +43,17 @@ namespace
 		NSAutoreleasePool* pool;
 	};
 
-	static std::basic_string<sf::Uint32> string_from_cocoa( NSString* s )
+	static std::u32string string_from_cocoa( NSString* s )
 	{
 		std::string t1 = std::string( [s UTF8String] );
-
-		std::basic_string<sf::Uint32> t2, retval;
-		sf::Utf8::toUtf32( t1.begin(),
-			t1.end(),
-			std::back_inserter( t2 ) );
+		std::u32string t2 = FeUtf::utf8_to_utf32( t1 );
+		std::u32string retval;
 
 		// clean the string
-		for ( std::basic_string<sf::Uint32>::iterator itr=t2.begin();
-				itr != t2.end();
-				++itr )
+		for ( char32_t cp : t2 )
 		{
-			if ( *itr >= 32 )
-				retval += *itr;
+			if ( cp >= 32 )
+				retval.push_back( cp );
 		}
 
 		return retval;
@@ -70,7 +65,7 @@ void osx_hide_menu_bar()
 	[NSMenu setMenuBarVisible:NO];
 }
 
-std::basic_string<sf::Uint32> osx_clipboard_get_content()
+std::u32string osx_clipboard_get_content()
 {
 	cocoa_ar_pool_class pool;
 

@@ -39,15 +39,16 @@
 #include <sys/types.h>
 #include <dirent.h>
 
-#include <SFML/Config.hpp>
-#include <SFML/System/Sleep.hpp>
-#include <SFML/System/Clock.hpp>
+#include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_stdinc.h>
+#include "fe_time.hpp"
+#include "fe_utf.hpp"
 
 #ifdef USE_LIBARCHIVE
 #include <zlib.h>
 #endif
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <io.h>
@@ -63,20 +64,12 @@
 #include <wordexp.h>
 #endif
 
-#ifdef SFML_SYSTEM_MACOS
+#ifdef __APPLE__
 #include "fe_util_osx.hpp"
 #endif
 
-#ifdef SFML_SYSTEM_ANDROID
+#ifdef __ANDROID__
 #include "fe_util_android.hpp"
-#endif
-
-#ifdef USE_XLIB
-#include <X11/Xlib.h>
-#include <X11/Xatom.h>
- #ifdef USE_XINERAMA
- #include <X11/extensions/Xinerama.h>
- #endif
 #endif
 
 namespace {
@@ -120,7 +113,7 @@ namespace {
 	}
 
 
-#if defined(SFML_SYSTEM_WINDOWS)
+#if defined(_WIN32)
 
 	std::string get_home_dir()
 	{
@@ -131,7 +124,7 @@ namespace {
 		return retval;
 	}
 
-#elif !defined(SFML_SYSTEM_ANDROID)
+#elif !defined(__ANDROID__)
 
 	std::string get_home_dir()
 	{
@@ -250,7 +243,7 @@ bool base_compare( const std::string &path,
 
 bool file_exists( const std::string &file )
 {
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	return ( _waccess( widen( file ).c_str(), 0 ) != -1 );
 #else
 	return ( access( file.c_str(), 0 ) != -1 );
@@ -271,7 +264,7 @@ bool is_relative_path( const std::string &n )
 {
 	std::string name = clean_path( n );
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	if (( name.size() > 2 )
 			&& ( isalpha( name[0] ) )
 			&& ( name[1] == ':' )
@@ -294,7 +287,7 @@ std::string clean_path( const std::string &path, bool add_trailing_slash )
 	if ( retval.empty() )
 		return retval;
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	struct subs_struct
 	{
 		const char *comp;
@@ -335,7 +328,7 @@ std::string clean_path( const std::string &path, bool add_trailing_slash )
 		retval.replace( 0, 8, get_program_path() );
 
 	if (( add_trailing_slash )
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 			&& (retval[retval.size()-1] != '\\')
 #endif
 			&& (retval[retval.size()-1] != '/'))
@@ -347,7 +340,7 @@ std::string clean_path( const std::string &path, bool add_trailing_slash )
 std::string get_program_path()
 {
 	std::string path;
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	wchar_t result[ MAX_PATH ];
 	std::basic_string<wchar_t> s( result, GetModuleFileNameW( NULL, result, MAX_PATH ) );
 	path = narrow( s );
@@ -362,7 +355,7 @@ std::string get_program_path()
 
 std::string absolute_path( const std::string &path )
 {
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 
 	const int BUFF_SIZE = 512;
 	wchar_t buff[ BUFF_SIZE + 1 ];
@@ -383,7 +376,7 @@ std::string absolute_path( const std::string &path )
 
 		return retval;
 	}
-#endif // SFML_SYSTEM_WINDOWS
+#endif // _WIN32
 
 	return path;
 }
@@ -427,7 +420,7 @@ bool get_subdirectories(
 			std::vector<std::string> &list,
 			const std::string &path )
 {
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	std::string temp = path + "*";
 
 	struct _wfinddata_t t;
@@ -485,7 +478,7 @@ bool get_basename_from_extension(
 			const std::string &extension,
 			bool strip_extension )
 {
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	std::string temp = path;
 	if ( !path.empty()
 			&& ( path[path.size()-1] != '/' )
@@ -540,7 +533,7 @@ bool get_basename_from_extension(
 				list.push_back( what );
 
 		}
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	} while ( _wfindnext( srch, &t ) == 0 );
 	_findclose( srch );
 #else
@@ -558,7 +551,7 @@ bool get_filename_from_base(
 	const std::string &base_name,
 	const char **filter )
 {
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	std::string temp = path + base_name + "*";
 
 	struct _wfinddata_t t;
@@ -595,7 +588,7 @@ bool get_filename_from_base(
 				&& ( what_len >= base_len )
 				&& ( strncasecmp( what, base_name.c_str(), base_len ) == 0 ))
 		{
-#endif // SFML_SYSTEM_WINDOWS
+#endif // _WIN32
 			if ( filter )
 			{
 				bool add=false;
@@ -620,7 +613,7 @@ bool get_filename_from_base(
 			}
 			else
 				in_list.push_back( path + what );
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 		}
 	} while ( _wfindnext( srch, &t ) == 0 );
 	_findclose( srch );
@@ -628,7 +621,7 @@ bool get_filename_from_base(
 		}
 	}
 	closedir( dir );
-#endif // SFML_SYSTEM_WINDOWS
+#endif // _WIN32
 
 	return !(in_list.empty());
 }
@@ -766,21 +759,21 @@ bool confirm_directory( const std::string &base, const std::string &sub )
 
 	if ( !directory_exists( base ) )
 	{
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 		_wmkdir( widen( base ).c_str() );
 #else
 		mkdir( base.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH  );
-#endif // SFML_SYSTEM_WINDOWS
+#endif // _WIN32
 		retval=true;
 	}
 
 	if ( (!sub.empty()) && (!directory_exists( base + sub )) )
 	{
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 		_wmkdir( widen(base + sub).c_str() );
 #else
 		mkdir( (base + sub).c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH  );
-#endif // SFML_SYSTEM_WINDOWS
+#endif // _WIN32
 		retval=true;
 	}
 
@@ -817,16 +810,16 @@ bool config_str_to_bool( const std::string &s )
 
 const char *get_OS_string()
 {
-#if defined(SFML_SYSTEM_WINDOWS)
+#if defined(_WIN32)
 	return "Windows";
-#elif defined(SFML_SYSTEM_MACOS)
+#elif defined(__APPLE__)
 	return "OSX";
-#elif defined(SFML_SYSTEM_FREEBSD)
+#elif defined(__FreeBSD__)
 	return "FreeBSD";
-#elif defined(SFML_SYSTEM_LINUX)
-	return "Linux";
-#elif defined(SFML_SYSTEM_ANDROID)
+#elif defined(__ANDROID__)
 	return "Android";
+#elif defined(__linux__)
+	return "Linux";
 #else
 	return "Unknown";
 #endif
@@ -848,14 +841,14 @@ namespace
 
 		// If down, wait for key release (or timeout)
 		//
-		sf::Clock t;
+		FeClock t;
 		while (( hotkey.get_current_state( opt->joy_thresh ) )
 			&& ( t.getElapsedTime().asMilliseconds() < TIMEOUT_MS ))
 		{
 			if ( opt->wait_cb )
 				opt->wait_cb( opt->launch_opaque );
 
-			sf::sleep( sf::milliseconds( 10 ) );
+			fe_sleep( fe_milliseconds( 10 ) );
 		}
 
 		return true;
@@ -874,7 +867,7 @@ run_program_options_class::run_program_options_class()
 
 const int POLL_FOR_EXIT_MS=20;
 
-#if defined ( SFML_SYSTEM_WINDOWS )
+#if defined ( _WIN32 )
 
 typedef LONG (NTAPI *NtSuspendProcess)(IN HANDLE ProcessHandle );
 typedef LONG (NTAPI *NtResumeProcess)(IN HANDLE ProcessHandle );
@@ -929,7 +922,7 @@ void windows_wait_process(
 
 				// Sleep to let the other process deal with the hiding of its window
 				// before we suspend it
-				sf::sleep( sf::milliseconds( 600 ) );
+				fe_sleep( fe_milliseconds( 600 ) );
 
 				// Undocumented windows system call
 				NtSuspendProcess pfn_NtSuspendProcess = (NtSuspendProcess)GetProcAddress(
@@ -978,7 +971,7 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 				// uses to exit, we often have a problem of losing focus.  Delaying a bit and testing to make sure
 				// the emulator process is still running before sending the kill signal seems to help...
 				//
-				sf::sleep( sf::milliseconds( 100 ) );
+				fe_sleep( fe_milliseconds( 100 ) );
 				if ( kill( pid, 0 ) == 0 )
 				{
 					FeLog() << " - Exit Hotkey pressed, sending SIGTERM signal to process " << pid << std::endl;
@@ -988,12 +981,12 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 					// Give the process TERM_TIMEOUT ms to respond to sig term
 					//
 					const int TERM_TIMEOUT = 1500;
-					sf::Clock term_clock;
+					FeClock term_clock;
 
 					while (( term_clock.getElapsedTime().asMilliseconds() < TERM_TIMEOUT )
 						&& ( waitpid( pid, &status, WNOHANG ) == 0 ))
 					{
-						sf::sleep( sf::milliseconds( POLL_FOR_EXIT_MS ) );
+						fe_sleep( fe_milliseconds( POLL_FOR_EXIT_MS ) );
 					}
 
 					//
@@ -1017,30 +1010,12 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 			{
 				FeLog() << " - Pause Hotkey pressed, sending SIGSTOP signal to process " << pid << std::endl;
 
-				// TODO: OS X - implement finding and hiding of foreground window
-#if defined( USE_XLIB )
-				Window wnd( 0 );
-				int revert;
-
-				::Display *xdisp = XOpenDisplay( NULL );
-				XGetInputFocus( xdisp, &wnd, &revert );
-				opt->running_wnd = (void *)wnd;
-
-				XUnmapWindow( xdisp, wnd );
-				XFlush( xdisp );
-				XCloseDisplay( xdisp );
-				FeDebug() << "Unmapped window: " << wnd << std::endl;
-
-				// Sleep to let the other process deal with the unmapping of its window
-				// before we SIGSTOP it
-				sf::sleep( sf::milliseconds( 600 ) );
-#endif
 				opt->running_pid = pid;
 				kill( pid, SIGSTOP );
 				break; // leave do/while loop
 			}
 
-			sf::sleep( sf::milliseconds( POLL_FOR_EXIT_MS ) );
+			fe_sleep( fe_milliseconds( POLL_FOR_EXIT_MS ) );
 		}
 		else
 		{
@@ -1077,7 +1052,7 @@ bool run_program( const std::string &prog,
 	if ( !opt )
 		opt = &default_opt;
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	HANDLE child_output_read=NULL;
 	HANDLE child_output_write=NULL;
 
@@ -1298,7 +1273,7 @@ bool run_program( const std::string &prog,
 			unix_wait_process( pid, opt );
 		}
 	}
-#endif // SFML_SYSTEM_WINDOWS
+#endif // _WIN32
 	return true;
 }
 
@@ -1307,7 +1282,7 @@ void resume_program(
 	void *wnd,
 	run_program_options_class *opt )
 {
-#if defined( SFML_SYSTEM_WINDOWS )
+#if defined( _WIN32 )
 	HANDLE hp = OpenProcess( PROCESS_ALL_ACCESS, FALSE, pid );
 
 	// Undocumented Windows system call
@@ -1316,7 +1291,7 @@ void resume_program(
 
 	pfn_NtResumeProcess( hp );
 
-	sf::sleep( sf::milliseconds( 600 ) );
+	fe_sleep( fe_milliseconds( 600 ) );
 
 	HWND w = (HWND)wnd;
 	ShowWindow( w, SW_RESTORE );
@@ -1332,11 +1307,7 @@ void resume_program(
 	windows_wait_process( hp, (DWORD)pid, opt );
 	CloseHandle( hp );
 #else
-	// TODO: OS X - implement setting of foreground window
-#if defined ( USE_XLIB )
-	set_x11_foreground_window( (unsigned long)wnd );
-#endif
-
+	(void)wnd;
 	kill( pid, SIGCONT );
 
 	if ( opt->launch_cb )
@@ -1348,7 +1319,7 @@ void resume_program(
 
 void kill_program( unsigned int pid )
 {
-#if defined( SFML_SYSTEM_WINDOWS )
+#if defined( _WIN32 )
 	HANDLE hp = OpenProcess( PROCESS_TERMINATE, FALSE, pid );
 
 	if ( hp )
@@ -1367,7 +1338,7 @@ void kill_program( unsigned int pid )
 bool process_exists(
 	unsigned int pid )
 {
-#if defined( SFML_SYSTEM_WINDOWS )
+#if defined( _WIN32 )
 	HANDLE pss = CreateToolhelp32Snapshot( TH32CS_SNAPALL, 0 );
 	PROCESSENTRY32 pe = {0};
 	pe.dwSize = sizeof( pe );
@@ -1403,165 +1374,26 @@ std::string name_with_brackets_stripped( const std::string &name )
 }
 
 
-std::basic_string<sf::Uint32> clipboard_get_content()
+std::u32string clipboard_get_content()
 {
-	std::basic_string<sf::Uint32> retval;
+	std::u32string retval;
 
-#ifdef SFML_SYSTEM_MACOS
-	retval = osx_clipboard_get_content();
-#endif
-
-#ifdef SFML_SYSTEM_WINDOWS
-	if (!IsClipboardFormatAvailable(CF_UNICODETEXT))
-		return retval;
-
-	if (!OpenClipboard(NULL))
-		return retval;
-
-	HGLOBAL hglob = GetClipboardData(CF_UNICODETEXT);
-	if (hglob != NULL)
+	char *clip = SDL_GetClipboardText();
+	if ( clip )
 	{
-		LPWSTR lptstr = (LPWSTR)GlobalLock(hglob);
-		if (lptstr != NULL)
+		std::u32string decoded = FeUtf::utf8_to_utf32( clip );
+		for ( char32_t cp : decoded )
 		{
-			std::wstring str = lptstr;
-
-			for ( std::wstring::iterator itr=str.begin(); itr!=str.end(); ++itr )
-			{
-				if ( *itr >= 32 ) // strip control characters such as line feeds, etc
-					retval += *itr;
-			}
-
-			GlobalUnlock(hglob);
+			if ( cp >= 32 ) // strip control characters such as line feeds, etc
+				retval.push_back( cp );
 		}
+		SDL_free( clip );
 	}
-
-	CloseClipboard();
-#endif // if WINDOWS
 
 	return retval;
 }
 
-#if defined(USE_XLIB)
-//
-// We use this in fe_window but implement it here because the XWindows
-// namespace (Window, etc) clashes with the SFML namespace used in fe_window
-// (sf::Window)
-//
-void get_x11_multimon_geometry( int &x, int &y, unsigned int &width, unsigned int &height )
-{
-	x=0;
-	y=0;
-	width=0;
-	height=0;
-
-#ifdef USE_XINERAMA
-	::Display *xdisp = XOpenDisplay( NULL );
-	int num=0;
-
-	XineramaScreenInfo *si=XineramaQueryScreens( xdisp, &num );
-	if ( num > 0 ) // num is 0 if xinerama is not active
-	{
-		if ( num > 1 )
-		{
-			x=-si[0].x_org;
-			y=-si[0].y_org;
-		}
-
-		for ( int i=0; i<num; i++ )
-		{
-			width = std::max( (int)width, si[i].x_org + si[i].width );
-			height = std::max( (int)height, si[i].y_org + si[i].height );
-		}
-	}
-	else
-		get_x11_primary_screen_size( width, height );
-
-	XFree( si );
-	XCloseDisplay( xdisp );
-#else
-	get_x11_primary_screen_size( width, height );
-#endif
-}
-
-void get_x11_primary_screen_size( unsigned int &width, unsigned int &height )
-{
-	::Display *xdisp = XOpenDisplay( NULL );
-	::Screen *xscreen = XDefaultScreenOfDisplay( xdisp );
-
-	width = XWidthOfScreen( xscreen );
-	height = XHeightOfScreen( xscreen );
-
-#ifdef USE_XINERAMA
-	int num=0;
-	XineramaScreenInfo *si=XineramaQueryScreens( xdisp, &num );
-
-	if ( num > 0 )
-	{
-		width = si[0].width;
-		height = si[0].height;
-	}
-
-	XFree( si );
-#endif
-	XCloseDisplay( xdisp );
-}
-
-void set_x11_foreground_window( unsigned long w )
-{
-	::Display *xdisp = XOpenDisplay( NULL );
-	Window wnd = (Window)w;
-
-	// Note: order seems to matter here!
-	// (if 'set input focus' is before 'raise window' the window doesn't actually get raised !?)
-	// We used XMapRaised() because in some cases we have unmapped the window being raised
-	XMapRaised( xdisp, wnd );
-
-	XSetInputFocus( xdisp, wnd, RevertToParent, CurrentTime );
-	XFlush( xdisp );
-	XCloseDisplay( xdisp );
-
-	FeDebug() << "Raised and changed window input focus to: " << (unsigned long)wnd << std::endl;
-}
-
-void set_x11_fullscreen_state( unsigned long w )
-{
-	::Display *xdisp = XOpenDisplay( NULL );
-	Window wnd = (Window)w;
-
-	Atom netWmBypassCompositor = XInternAtom( xdisp, "_NET_WM_BYPASS_COMPOSITOR", True );
-	if ( netWmBypassCompositor )
-	{
-		unsigned long bypassCompositor = 1;
-
-		XChangeProperty( xdisp, wnd, netWmBypassCompositor,
-			XA_CARDINAL, 32, PropModeReplace, (unsigned char *)(&bypassCompositor), 1 );
-	}
-
-	Atom netWmState = XInternAtom( xdisp, "_NET_WM_STATE", False );
-	Atom netWmStateFullscreen = XInternAtom( xdisp, "_NET_WM_STATE_FULLSCREEN", False );
-
-	XEvent event;
-	std::memset( &event, 0, sizeof(event) );
-	event.type = ClientMessage;
-	event.xclient.window = wnd;
-	event.xclient.format = 32;
-	event.xclient.message_type = netWmState;
-	event.xclient.data.l[0] = 1;
-	event.xclient.data.l[1] = (long)netWmStateFullscreen;
-	event.xclient.data.l[2] = 0;
-	event.xclient.data.l[3] = 1;
-
-	int result = XSendEvent( xdisp, DefaultRootWindow( xdisp ), False,
-			SubstructureNotifyMask | SubstructureRedirectMask,
-			&event );
-
-	XFlush( xdisp );
-	XCloseDisplay( xdisp );
-}
-#endif
-
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 void hide_console()
 {
 	STARTUPINFO si = { sizeof(STARTUPINFO) };
@@ -1696,7 +1528,7 @@ bool get_console_stdin( std::string &str )
 // TODO: Implement non-blocking console input read on Windows
 // PeekNamedPipe() and ReadFile() ??
 //
-#ifndef SFML_SYSTEM_WINDOWS
+#ifndef _WIN32
 	int count=0;
 	ioctl( fileno(stdin), FIONREAD, &count );
 
@@ -1720,7 +1552,7 @@ std::string get_focus_process()
 {
 	std::string retval( "Unknown" );
 
-#if defined( SFML_SYSTEM_WINDOWS )
+#if defined( _WIN32 )
 	HWND focus_wnd = GetForegroundWindow();
 	if ( !focus_wnd )
 		return "None";
@@ -1750,68 +1582,6 @@ std::string get_focus_process()
 
 	CloseHandle( snap );
 	retval += " (" + as_str( (int)focus_pid ) + ")";
-
-#elif defined( USE_XLIB )
-
-	::Display *xdisp = XOpenDisplay( NULL );
-	Atom _NET_WM_PID = XInternAtom( xdisp, "_NET_WM_PID", True );
-
-	Window wnd( 0 );
-	int revert;
-	XGetInputFocus( xdisp, &wnd, &revert );
-	if ( wnd == PointerRoot )
-		return "Pointer Root";
-	else if ( wnd == None )
-		return "None";
-
-	Atom actual_type;
-	int actual_format;
-	unsigned long nitems, bytes_after;
-	unsigned char *prop = NULL;
-
-	if ( XGetWindowProperty( xdisp,
-				wnd,
-				_NET_WM_PID,
-				0,
-				1024,
-				False,
-				AnyPropertyType,
-				&actual_type,
-				&actual_format,
-				&nitems,
-				&bytes_after,
-				&prop ) != Success )
-	{
-		FeDebug() << "Could not get window property." << std::endl;
-		XCloseDisplay( xdisp );
-		return retval;
-	}
-
-	if ( !prop )
-	{
-		FeDebug() << "Empty window property." << std::endl;
-		XCloseDisplay( xdisp );
-		return retval;
-	}
-
-	int pid = prop[1] * 256;
-	pid += prop[0];
-	XFree( prop );
-	XCloseDisplay( xdisp );
-
-	// Try to get the actual name for the process id
-	//
-	// Note: this is Linux specific
-	//
-	std::string fn = "/proc/" + as_str( pid ) + "/cmdline";
-	nowide::ifstream myfile( fn.c_str() );
-	if ( myfile.good() )
-	{
-		getline( myfile, retval );
-		myfile.close();
-	}
-
-	retval += " (" + as_str( pid ) + ")";
 
 #endif
 

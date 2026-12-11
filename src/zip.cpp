@@ -365,14 +365,14 @@ bool FeZipStream::open( const std::string &filename )
 		m_data );
 }
 
-sf::Int64 FeZipStream::read( void *data, sf::Int64 size )
+int64_t FeZipStream::read( void *data, int64_t size )
 {
-	if ( m_data.empty() )
+	if ( m_data.empty() || size < 0 )
 		return -1;
 
-	sf::Int64 end_pos = m_pos + size;
-	size_t count = ( end_pos <= (sf::Int64)m_data.size() )
-		? size : ( m_data.size() - m_pos );
+	int64_t end_pos = m_pos + size;
+	size_t count = ( end_pos <= (int64_t)m_data.size() )
+		? static_cast<size_t>( size ) : ( m_data.size() - static_cast<size_t>( m_pos ) );
 
 	if ( count > 0 )
 	{
@@ -380,19 +380,19 @@ sf::Int64 FeZipStream::read( void *data, sf::Int64 size )
 		m_pos += count;
 	}
 
-	return count;
+	return static_cast<int64_t>( count );
 }
 
-sf::Int64 FeZipStream::seek( sf::Int64 position )
+int64_t FeZipStream::seek( int64_t position )
 {
-	if ( m_data.empty() )
+	if ( m_data.empty() || position < 0 )
 		return -1;
 
-	m_pos = ( position < (sf::Int64)m_data.size() ) ? position : m_data.size();
+	m_pos = ( position < (int64_t)m_data.size() ) ? position : static_cast<int64_t>( m_data.size() );
 	return m_pos;
 }
 
-sf::Int64 FeZipStream::tell()
+int64_t FeZipStream::tell()
 {
 	if ( m_data.empty() )
 		return -1;
@@ -400,12 +400,12 @@ sf::Int64 FeZipStream::tell()
 	return m_pos;
 }
 
-sf::Int64 FeZipStream::getSize()
+int64_t FeZipStream::getSize()
 {
 	if ( m_data.empty() )
 		return -1;
 
-	return m_data.size();
+	return static_cast<int64_t>( m_data.size() );
 }
 
 void FeZipStream::setArchive( const std::string &archive )

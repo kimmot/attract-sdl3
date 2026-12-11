@@ -23,20 +23,31 @@
 #ifndef FE_FILE_HPP
 #define FE_FILE_HPP
 
-#include <string>
-#include <SFML/System/InputStream.hpp>
+#include <cstdint>
 #include <cstdio>
+#include <string>
 
-class FeFileInputStream : public sf::InputStream
+class FeInputStream
+{
+public:
+	virtual ~FeInputStream() = default;
+
+	virtual int64_t read( void *data, int64_t size ) = 0;
+	virtual int64_t seek( int64_t position ) = 0;
+	virtual int64_t tell() = 0;
+	virtual int64_t getSize() = 0;
+};
+
+class FeFileInputStream : public FeInputStream
 {
 public:
 	FeFileInputStream( const std::string &fn );
-	~FeFileInputStream();
+	~FeFileInputStream() override;
 
-	sf::Int64 read( void *data, sf::Int64 size );
-	sf::Int64 seek( sf::Int64 pos );
-	sf::Int64 tell();
-	sf::Int64 getSize();
+	int64_t read( void *data, int64_t size ) override;
+	int64_t seek( int64_t pos ) override;
+	int64_t tell() override;
+	int64_t getSize() override;
 
 private:
 	FILE *m_file;

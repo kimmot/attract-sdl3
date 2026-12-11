@@ -32,11 +32,9 @@
 #include <cstring>
 #include <iomanip>
 #include <algorithm>
+#include <random>
 #include <stdlib.h>
 #include <cctype>
-
-#include <SFML/System/Clock.hpp>
-#include <SFML/Config.hpp>
 
 #ifdef USE_FONTCONFIG
 #include <fontconfig/fontconfig.h>
@@ -46,13 +44,13 @@
 #include "media.hpp" // for FeMedia::is_supported_media(), get/set_current_decoder()
 #endif
 
-#if defined(SFML_SYSTEM_WINDOWS)
+#if defined(_WIN32)
 
 const char *FE_DEFAULT_CFG_PATH		= "./";
 const char *FE_DEFAULT_FONT			= "arial";
 const char *FE_DEFAULT_FONT_PATHS[]	= { "%SYSTEMROOT%/Fonts/", NULL };
 
-#elif defined(SFML_SYSTEM_MACOS)
+#elif defined(__APPLE__)
 
 const char *FE_DEFAULT_CFG_PATH		= "$HOME/.attract/";
 const char *FE_DEFAULT_FONT			= "Arial";
@@ -63,7 +61,7 @@ const char *FE_DEFAULT_FONT_PATHS[]	=
 	NULL
 };
 
-#elif defined(SFML_SYSTEM_ANDROID)
+#elif defined(__ANDROID__)
 
 const char *FE_DEFAULT_CFG_PATH		= "$HOME/";
 const char *FE_DEFAULT_FONT			= "DroidSans.ttf";
@@ -123,7 +121,6 @@ const char *FE_INTRO_FILE				= "intro.nut";
 const char *FE_LAYOUT_FILE_BASE		= "layout";
 const char *FE_LAYOUT_FILE_EXTENSION	= ".nut";
 const char *FE_LANGUAGE_FILE_EXTENSION = ".msg";
-const char *FE_SWF_EXT					= ".swf";
 const char *FE_PLUGIN_FILE_EXTENSION	= FE_LAYOUT_FILE_EXTENSION;
 const char *FE_GAME_EXTRA_FILE_EXTENSION = ".cfg";
 const char *FE_GAME_OVERVIEW_FILE_EXTENSION = ".txt";
@@ -272,7 +269,7 @@ FeSettings::FeSettings( const std::string &config_path )
 	m_confirm_exit( true ),
 	m_track_usage( true ),
 	m_multimon( false ),
-#if defined(SFML_SYSTEM_LINUX) || defined(FORCE_FULLSCREEN)
+#if defined(__linux__) || defined(FORCE_FULLSCREEN)
 	m_window_mode( Fullscreen ),
 #else
 	m_window_mode( Default ),
@@ -282,7 +279,7 @@ FeSettings::FeSettings( const std::string &config_path )
 	m_selection_max_step( 128 ),
 	m_selection_speed( 40 ),
 	m_image_cache_mbytes( 100 ),
-#ifdef SFML_SYSTEM_MACOS
+#ifdef __APPLE__
 	m_move_mouse_on_launch( false ), // hotcorners
 #else
 	m_move_mouse_on_launch( true ),
@@ -294,7 +291,7 @@ FeSettings::FeSettings( const std::string &config_path )
 	m_scrape_fanart( false ),
 	m_scrape_vids( false ),
 	m_scrape_overview( true ),
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	m_hide_console( false ),
 #endif
 	m_power_saving( false ),
@@ -312,7 +309,7 @@ FeSettings::FeSettings( const std::string &config_path )
 
 	// absolute_path can drop the trailing slash
 	if (
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 			(m_config_path[m_config_path.size()-1] != '\\') &&
 #endif
 			(m_config_path[m_config_path.size()-1] != '/') )
@@ -420,7 +417,7 @@ const char *FeSettings::configSettingStrings[] =
 	"scrape_overview",
 	"thegamesdb_key",
 	"power_saving",
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	"hide_console",
 #endif
 	"video_decoder",
@@ -2953,7 +2950,7 @@ const std::string FeSettings::get_info( int index ) const
 	case ScrapeVids:
 	case ScrapeOverview:
 	case PowerSaving:
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	case HideConsole:
 #endif
 		return ( get_info_bool( index ) ? FE_CFG_YES_STR : FE_CFG_NO_STR );
@@ -3014,7 +3011,7 @@ bool FeSettings::get_info_bool( int index ) const
 		return m_scrape_overview;
 	case PowerSaving:
 		return m_power_saving;
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	case HideConsole:
 		return m_hide_console;
 #endif
@@ -3233,7 +3230,7 @@ bool FeSettings::set_info( int index, const std::string &value )
 		m_power_saving = config_str_to_bool( value );
 		break;
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	case HideConsole:
 		m_hide_console = config_str_to_bool( value );
 		break;
@@ -3745,10 +3742,10 @@ void FeSettings::get_languages_list( std::vector < FeLanguage > &ll ) const
 					token_helper( tok, p2, t2, "=" );
 
 					if ( t2.compare(
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 						"win_font"
 #else
- #ifdef SFML_SYSTEM_MACOS
+ #ifdef __APPLE__
 						"mac_font"
  #else
 						"linux_font"
@@ -3977,8 +3974,9 @@ bool gather_artwork_filenames(
 			}
 #endif
 
-			std::random_shuffle( vid_contents.begin(), vid_contents.end() );
-			std::random_shuffle( img_contents.begin(), img_contents.end() );
+			static thread_local std::mt19937 rng{ std::random_device{}() };
+			std::shuffle( vid_contents.begin(), vid_contents.end(), rng );
+			std::shuffle( img_contents.begin(), img_contents.end(), rng );
 
 			images.insert( images.end(), img_contents.begin(), img_contents.end() );
 			vids.insert( vids.end(), vid_contents.begin(), vid_contents.end() );

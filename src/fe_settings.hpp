@@ -32,10 +32,10 @@
 #include "path_cache.hpp"
 #include <deque>
 
-#if defined(USE_DRM) || defined(USE_GLES)
+#if defined(USE_GLES)
  #define FORCE_FULLSCREEN
 #endif
-#if defined(USE_DRM) || defined(USE_GLES) || defined(SFML_SYSTEM_MACOS) || ( defined(SFML_SYSTEM_LINUX) && !defined(USE_XINERAMA) )
+#if defined(USE_GLES) || defined(__APPLE__)
  #define NO_MULTIMON
 #endif
 
@@ -47,7 +47,6 @@ extern const char *FE_CFG_FILE;
 extern const char *FE_SCRAPER_SUBDIR;
 extern const char *FE_LAYOUT_FILE_BASE;
 extern const char *FE_LAYOUT_FILE_EXTENSION;
-extern const char *FE_SWF_EXT;
 
 extern const char *FE_CFG_YES_STR;
 extern const char *FE_CFG_NO_STR;
@@ -146,7 +145,7 @@ public:
 		ScrapeOverview,
 		ThegamesdbKey,
 		PowerSaving,
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 		HideConsole,
 #endif
 		VideoDecoder,
@@ -239,7 +238,7 @@ private:
 	bool m_scrape_fanart;
 	bool m_scrape_vids;
 	bool m_scrape_overview;
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	bool m_hide_console;
 #endif
 	bool m_power_saving;
@@ -427,7 +426,7 @@ public:
 	FePresentState get_present_state() const { return m_present_state; };
 	void set_present_state( FePresentState s ) { m_present_state=s; };
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	bool get_hide_console() const { return m_hide_console; };
 #endif
 

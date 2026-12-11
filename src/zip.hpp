@@ -23,10 +23,10 @@
 #ifndef FE_ZIP_HPP
 #define FE_ZIP_HPP
 
+#include <cstdint>
 #include <string>
 #include <vector>
-#include <SFML/System/InputStream.hpp>
-#include <SFML/System/NonCopyable.hpp>
+#include "fe_file.hpp"
 
 typedef void *(*FE_ZIP_ALLOC_CALLBACK) ( size_t );
 bool fe_zip_open_to_buff(
@@ -64,20 +64,22 @@ bool get_archive_filename_with_base(
 extern const char *FE_ARCHIVE_EXT[];
 bool is_supported_archive( const std::string & );
 
-class FeZipStream : public sf::InputStream, sf::NonCopyable
+class FeZipStream : public FeInputStream
 {
 public:
 	FeZipStream();
 	FeZipStream( const std::string &archive );
+	FeZipStream( const FeZipStream & ) = delete;
+	FeZipStream &operator=( const FeZipStream & ) = delete;
 
-	~FeZipStream();
+	~FeZipStream() override;
 
 	bool open( const std::string &filename );
-	sf::Int64 read( void *data, sf::Int64 size ); // virtual
+	int64_t read( void *data, int64_t size ) override;
 
-	sf::Int64 seek( sf::Int64 position );
-	sf::Int64 tell();
-	sf::Int64 getSize();
+	int64_t seek( int64_t position ) override;
+	int64_t tell() override;
+	int64_t getSize() override;
 	void setArchive( const std::string &archive );
 	char *getData();
 
@@ -86,7 +88,7 @@ private:
 
 	std::string m_archive;
 	std::vector < char > m_data;
-	sf::Int64 m_pos;
+	int64_t m_pos;
 };
 
 #endif

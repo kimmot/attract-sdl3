@@ -26,9 +26,6 @@
 # Uncomment next line to build GLES version (embedded systems)
 #USE_GLES=1
 #
-# Uncomment the next line to build the DRM/KMS version (alternative to X11)
-#USE_DRM=1
-#
 # Uncomment next line to disable movie support (i.e. no FFmpeg).
 #NO_MOVIE=1
 #
@@ -50,13 +47,10 @@
 # instead (Windows only)
 #WINDOWS_CONSOLE=1
 #
-# Uncomment the next line to disable SWF support (i.e. no game_swf)
-#NO_SWF=1
-#
 # Uncomment the next line(s) as appropriate to enable hardware video
 # decoding on Linux (req FFmpeg >= 3.4)
 #FE_HWACCEL_VAAPI=1
-#FE_HWACCEL_VDPAU=1
+#FE_HWACCEL_NVDEC=1
 #
 # Uncomment the next line to build attract.debug file with debug symbols
 #ENABLE_DEBUG_SYMBOLS=1
@@ -76,7 +70,7 @@ UNAME_S := $(shell uname -s)
 CC=gcc
 CXX=g++
 CFLAGS=
-CXXFLAGS=-std=c++11 $(EXTRA_CXXFLAGS)
+CXXFLAGS=-std=c++17 $(EXTRA_CXXFLAGS)
 CPPFLAGS=
 STRIP=strip
 OBJCOPY=objcopy
@@ -91,9 +85,8 @@ WINDRES=windres
 ifeq ($(UNAME_S),FreeBSD)
 CC=clang
 CXX=clang++
-CXXFLAGS=-std=c++14 $(EXTRA_CXXFLAGS)
+CXXFLAGS=-std=c++17 $(EXTRA_CXXFLAGS)
 PKG_CONFIG=pkgconf
-NO_SWF=1
 endif
 
 -include attract.mk
@@ -135,6 +128,9 @@ EXTLIBS_DIR=extlibs
 FE_FLAGS :=
 
 _DEP =\
+	fe_time.hpp \
+	fe_utf.hpp \
+	fe_math.hpp \
 	fe_base.hpp \
 	fe_file.hpp \
 	fe_util.hpp \
@@ -198,13 +194,7 @@ _OBJ =\
 	main.o
 
 ifneq ($(FE_WINDOWS_COMPILE),1)
- #
- # Test OS to set some defaults
- #
  ifeq ($(OS),Windows_NT)
-  #
-  # Windows
-  #
   FE_WINDOWS_COMPILE=1
  else
   UNAME = $(shell uname -a)
@@ -212,65 +202,22 @@ ifneq ($(FE_WINDOWS_COMPILE),1)
    FE_MACOSX_COMPILE=1
   endif
   ifeq ($(FE_MACOSX_COMPILE),1)
-   #
-   # Mac OS X
-   #
    _DEP += fe_util_osx.hpp
    _OBJ += fe_util_osx.o
    LIBS += -framework Cocoa -framework Carbon -framework IOKit -framework CoreVideo
-  else
-   ifeq ($(USE_GLES),1)
-   else
-    ifeq ($(USE_DRM),1)
-    else
-     #
-     # Test for Xlib and Xinerama...
-     #
-     ifeq ($(shell $(PKG_CONFIG) --exists x11 && echo "1" || echo "0"), 1)
-      USE_XLIB=1
-      ifeq ($(shell $(PKG_CONFIG) --exists xinerama && echo "1" || echo "0"), 1)
-       USE_XINERAMA=1
-      endif
-     endif
-    endif
-   endif
   endif
  endif
 endif
 
 #
-# Deal with SFML
+# Core SDL3 + FreeType2 dependencies (replaces SFML 2)
 #
 ifeq ($(WINDOWS_STATIC),1)
- ifeq ($(shell $(PKG_CONFIG) --exists sfml && echo "1" || echo "0"), 1)
-  SFML_PC="sfml"
- else
-  SFML_PC="sfml-system sfml-window sfml-graphics"
- endif
- LIBS += $(shell $(PKG_CONFIG) --static --libs $(SFML_PC))
- CPPFLAGS += -DSFML_STATIC $(shell $(PKG_CONFIG) --static --cflags $(SFML_PC))
+ LIBS += $(shell $(PKG_CONFIG) --static --libs sdl3 freetype2)
+ CPPFLAGS += $(shell $(PKG_CONFIG) --static --cflags sdl3 freetype2)
  FE_WINDOWS_COMPILE=1
-
 else
-  TEMP_LIBS += sfml-graphics sfml-window sfml-system
-endif
-
-ifneq ($(NO_SWF),1)
- _DEP += swf.hpp
- _OBJ += swf.o
- LIBS += -ljpeg -lz -lpthread
-
- ifneq ($(FE_WINDOWS_COMPILE),1)
-  ifneq ($(FE_MACOSX_COMPILE),1)
-   CPPFLAGS += -Wl,--export-dynamic
-   LIBS += -ldl
-   TEMP_LIBS += freetype2
-   CPPFLAGS += $(shell $(PKG_CONFIG) --cflags --silence-errors freetype2)
-  endif
- else
-  TEMP_LIBS += freetype2
- endif
-
+ TEMP_LIBS += sdl3 freetype2
 endif
 
 ifeq ($(FE_WINDOWS_COMPILE),1)
@@ -298,7 +245,7 @@ endif
 #
 ifneq ($(FE_WINDOWS_COMPILE),1)
  ifeq ($(shell $(PKG_CONFIG) --exists fontconfig && echo "1" || echo "0"), 1)
- USE_FONTCONFIG=1
+  USE_FONTCONFIG=1
  endif
 endif
 
@@ -323,67 +270,33 @@ endif
 
 ifeq ($(USE_GLES),1)
  FE_FLAGS += -DUSE_GLES
-
- #
- # Hack for Raspberry Pi includes...
- #
- ifneq ($(USE_VC4),1)
-  ifneq ("$(wildcard /opt/vc/include/bcm_host.h)","")
-   CPPFLAGS += -I/opt/vc/include -L/opt/vc/lib
-   ifneq ("$(wildcard /opt/vc/lib/libbrcmGLESv2.so)","")
-    FE_FLAGS += -DUSE_BCM
-    GLES_LIB := -lbrcmGLESv2
-    LIBS += -lbcm_host
-   else
-    GLES_LIB := -lGLESv2
-   endif
-  endif
- endif
 endif
 
 ifeq ($(FE_MACOSX_COMPILE),1)
-  LIBS += -framework OpenGL -ljpeg
+ LIBS += -framework OpenGL
 else
  ifeq ($(FE_WINDOWS_COMPILE),1)
   LIBS += -lopengl32
  else
-  LIBS += -lpthread
+  LIBS += -lpthread -ldl -lz
   ifeq ($(USE_GLES),1)
-   GLES_LIB ?= -lGLESv1_CM
-   LIBS += $(GLES_LIB)
+   TEMP_LIBS += glesv2 egl
   else
-   LIBS += -lGL
+   TEMP_LIBS += opengl egl
   endif
  endif
 endif
 
-
 ifeq ($(USE_MMAL),1)
  FE_FLAGS += -DUSE_MMAL
-endif
-
-ifeq ($(USE_XLIB),1)
- FE_FLAGS += -DUSE_XLIB
- LIBS += -lX11 -lXrandr
-
- ifeq ($(USE_XINERAMA),1)
-  FE_FLAGS += -DUSE_XINERAMA
-  LIBS += -lXinerama
- endif
-
-endif
-
-ifeq ($(USE_DRM),1)
- TEMP_LIBS += libdrm gbm
- FE_FLAGS += -DUSE_DRM
 endif
 
 ifeq ($(FE_HWACCEL_VAAPI),1)
  FE_FLAGS += -DFE_HWACCEL_VAAPI
 endif
 
-ifeq ($(FE_HWACCEL_VDPAU),1)
- FE_FLAGS += -DFE_HWACCEL_VDPAU
+ifeq ($(FE_HWACCEL_NVDEC),1)
+ FE_FLAGS += -DFE_HWACCEL_NVDEC
 endif
 
 ifeq ($(USE_FONTCONFIG),1)
@@ -415,12 +328,12 @@ ifeq ($(ENABLE_DEBUG_SYMBOLS),1)
  #
  ifeq ($(shell $(PKG_CONFIG) --exists libdw && echo "1" || echo "0"), 1)
   TEMP_LIBS += libdw
-  CPPFLAGS +=-DBACKWARD_HAS_DW=1
+  CPPFLAGS += -DBACKWARD_HAS_DW=1
   _OBJ += backward.o
  else
   ifeq ($(shell $(PKG_CONFIG) --exists libbfd && echo "1" || echo "0"), 1)
    TEMP_LIBS += libbfd
-   CPPFLAGS +=-g -DBACKWARD_HAS_BFD=1
+   CPPFLAGS += -g -DBACKWARD_HAS_BFD=1
    _OBJ += backward.o
   else
    ifeq ($(shell $(PKG_CONFIG) --exists libdwarf && echo "1" || echo "0"), 1)
@@ -434,26 +347,14 @@ endif
 
 ifeq ($(NO_MOVIE),1)
  FE_FLAGS += -DNO_MOVIE
- ifeq ($(WINDOWS_STATIC),1)
-  LIBS += -lsfml-audio-s
- else
-  LIBS += -lsfml-audio
- endif
- AUDIO =
 else
  TEMP_LIBS += libavformat libavcodec libavutil libswscale libswresample
-
- ifeq ($(FE_MACOSX_COMPILE),1)
-  LIBS += -framework OpenAL
- else
-  TEMP_LIBS += openal
- endif
 
  _DEP += media.hpp
  _OBJ += media.o
 
+ # Temporary include path until Phase 5 migrates media.hpp to SDL_AudioStream and deletes extlibs/audio
  CPPFLAGS += -I$(EXTLIBS_DIR)/audio/include
- AUDIO = $(OBJ_DIR)/libaudio.a
 endif
 
 CPPFLAGS += -D__STDC_CONSTANT_MACROS
@@ -480,13 +381,6 @@ SQUIRREL = $(OBJ_DIR)/libsquirrel.a $(OBJ_DIR)/libsqstdlib.a
 # Our nowide "lib" is only needed on Windows systems
 ifeq ($(FE_WINDOWS_COMPILE),1)
  SQUIRREL += $(OBJ_DIR)/libnowide.a
-endif
-
-ifeq ($(NO_SWF),1)
- FE_FLAGS += -DNO_SWF
-else
- CPPFLAGS += -I$(EXTLIBS_DIR)/gameswf
- SQUIRREL += $(OBJ_DIR)/libgameswf.a
 endif
 
 $(info flags: $(CXXFLAGS) $(CPPFLAGS) $(FE_FLAGS))
@@ -520,7 +414,7 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.mm $(DEP) | $(OBJ_DIR)
 	$(CC_MSG)
 	$(SILENT)$(CXX) -c -o $@ $< $(CXXFLAGS) $(CPPFLAGS) $(FE_FLAGS)
 
-$(EXE): $(OBJ) $(EXPAT) $(SQUIRREL) $(AUDIO)
+$(EXE): $(OBJ) $(EXPAT) $(SQUIRREL)
 	$(EXE_MSG)
 	$(CXX) -o $@ $^ $(CXXFLAGS) $(CPPFLAGS) $(FE_FLAGS) $(LIBS)
 ifeq ($(ENABLE_DEBUG_SYMBOLS),1)
@@ -617,29 +511,6 @@ $(SQSTDLIB_OBJ_DIR):
 	$(MD) $@
 
 #
-# Audio
-#
-AUDIO_OBJ_DIR = $(OBJ_DIR)/audiolib
-
-AUDIOOBJS= \
-	$(AUDIO_OBJ_DIR)/ALCheck.o \
-	$(AUDIO_OBJ_DIR)/AudioDevice.o \
-	$(AUDIO_OBJ_DIR)/Listener.o \
-	$(AUDIO_OBJ_DIR)/SoundSource.o \
-	$(AUDIO_OBJ_DIR)/SoundStream.o
-
-$(OBJ_DIR)/libaudio.a: $(AUDIOOBJS) | $(AUDIO_OBJ_DIR)
-	$(AR_MSG)
-	$(SILENT)$(AR) $(ARFLAGS) $@ $(AUDIOOBJS)
-
-$(AUDIO_OBJ_DIR)/%.o: $(EXTLIBS_DIR)/audio/Audio/%.cpp | $(AUDIO_OBJ_DIR)
-	$(CC_MSG)
-	$(SILENT)$(CXX) -c $< -o $@ $(CXXFLAGS) $(CPPFLAGS)
-
-$(AUDIO_OBJ_DIR):
-	$(MD) $@
-
-#
 # Nowide
 #
 NOWIDE_OBJ_DIR = $(OBJ_DIR)/nowidelib
@@ -663,137 +534,6 @@ $(NOWIDE_OBJ_DIR)/%.o: $(EXTLIBS_DIR)/nowide/%.cpp | $(NOWIDE_OBJ_DIR)
 $(NOWIDE_OBJ_DIR):
 	$(MD) $@
 
-#
-# gameswf
-#
-GAMESWF_OBJ_DIR = $(OBJ_DIR)/gameswflib
-GSBASE_OBJ_DIR = $(OBJ_DIR)/gsbaselib
-
-GAMESWFOBJS= \
-	$(GSBASE_OBJ_DIR)/configvars.o                          \
-	$(GSBASE_OBJ_DIR)/ear_clip_triangulate_float.o          \
-	$(GSBASE_OBJ_DIR)/ear_clip_triangulate_sint16.o         \
-	$(GSBASE_OBJ_DIR)/container.o                           \
-	$(GSBASE_OBJ_DIR)/file_util.o                           \
-	$(GSBASE_OBJ_DIR)/image.o                               \
-	$(GSBASE_OBJ_DIR)/image_filters.o                       \
-	$(GSBASE_OBJ_DIR)/jpeg.o                                \
-	$(GSBASE_OBJ_DIR)/logger.o                              \
-	$(GSBASE_OBJ_DIR)/membuf.o                              \
-	$(GSBASE_OBJ_DIR)/postscript.o                          \
-	$(GSBASE_OBJ_DIR)/triangulate_float.o                   \
-	$(GSBASE_OBJ_DIR)/triangulate_sint32.o                  \
-	$(GSBASE_OBJ_DIR)/tu_file.o                             \
-	$(GSBASE_OBJ_DIR)/tu_gc_singlethreaded_marksweep.o      \
-	$(GSBASE_OBJ_DIR)/tu_loadlib.o                          \
-	$(GSBASE_OBJ_DIR)/tu_random.o                           \
-	$(GSBASE_OBJ_DIR)/tu_timer.o                            \
-	$(GSBASE_OBJ_DIR)/tu_types.o                            \
-	$(GSBASE_OBJ_DIR)/utf8.o                                \
-	$(GSBASE_OBJ_DIR)/utility.o                             \
-	$(GSBASE_OBJ_DIR)/zlib_adapter.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_array.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_boolean.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_broadcaster.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_class.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_color.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_color_transform.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_date.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_event.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_flash.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_geom.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_global.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_key.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_loadvars.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_math.o   \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_matrix.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_mcloader.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_mouse.o    \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_mouse_event.o    \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_netconnection.o  \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_netstream.o  \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_number.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_point.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_selection.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_sharedobject.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_sound.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_string.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_textformat.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_transform.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_xml.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_classes/as_xmlsocket.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_abc.o  \
-	$(GAMESWF_OBJ_DIR)/gameswf_action.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_avm2.o \
-	$(GAMESWF_OBJ_DIR)/gameswf_as_sprite.o    \
-	$(GAMESWF_OBJ_DIR)/gameswf_button.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_canvas.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_character.o    \
-	$(GAMESWF_OBJ_DIR)/gameswf_disasm.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_dlist.o        \
-	$(GAMESWF_OBJ_DIR)/gameswf_environment.o  \
-	$(GAMESWF_OBJ_DIR)/gameswf_filters.o              \
-	$(GAMESWF_OBJ_DIR)/gameswf_font.o         \
-	$(GAMESWF_OBJ_DIR)/gameswf_function.o     \
-	$(GAMESWF_OBJ_DIR)/gameswf_impl.o         \
-	$(GAMESWF_OBJ_DIR)/gameswf_listener.o     \
-	$(GAMESWF_OBJ_DIR)/gameswf_log.o          \
-	$(GAMESWF_OBJ_DIR)/gameswf_morph2.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_movie_def.o    \
-	$(GAMESWF_OBJ_DIR)/gameswf_object.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_player.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_render.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_root.o         \
-	$(GAMESWF_OBJ_DIR)/gameswf_shape.o        \
-	$(GAMESWF_OBJ_DIR)/gameswf_sound.o        \
-	$(GAMESWF_OBJ_DIR)/gameswf_sprite.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_sprite_def.o   \
-	$(GAMESWF_OBJ_DIR)/gameswf_stream.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_styles.o       \
-	$(GAMESWF_OBJ_DIR)/gameswf_tesselate.o    \
-	$(GAMESWF_OBJ_DIR)/gameswf_text.o         \
-	$(GAMESWF_OBJ_DIR)/gameswf_tools.o        \
-	$(GAMESWF_OBJ_DIR)/gameswf_types.o        \
-	$(GAMESWF_OBJ_DIR)/gameswf_value.o        \
-	$(GAMESWF_OBJ_DIR)/gameswf_video_impl.o   \
-	$(GAMESWF_OBJ_DIR)/gameswf_mutex.o   \
-	$(GAMESWF_OBJ_DIR)/gameswf_sound_handler_openal.o
-
-ifeq ($(FE_MACOSX_COMPILE),1)
-	GAMESWFOBJS += $(GAMESWF_OBJ_DIR)/gameswf_fontlib.o
-else
-	GAMESWFOBJS += $(GAMESWF_OBJ_DIR)/gameswf_freetype.o
-endif
-
-ifeq ($(USE_GLES),1)
-	GAMESWFOBJS += $(GAMESWF_OBJ_DIR)/gameswf_render_handler_ogles.o
-else
-	GAMESWFOBJS += $(GAMESWF_OBJ_DIR)/gameswf_render_handler_ogl.o
-endif
-
-$(OBJ_DIR)/libgameswf.a: $(GAMESWFOBJS) | $(GAMESWF_OBJ_DIR) $(GSBASE_OBJ_DIR)
-	$(AR_MSG)
-	$(SILENT)$(AR) $(ARFLAGS) $@ $(GAMESWFOBJS)
-
-$(GAMESWF_OBJ_DIR)/%.o: $(EXTLIBS_DIR)/gameswf/gameswf/%.cpp | $(GAMESWF_OBJ_DIR)
-	$(CC_MSG)
-	$(SILENT)$(CXX) -c $< -o $@ $(CXXFLAGS) $(CPPFLAGS) -Wno-deprecated
-
-$(GAMESWF_OBJ_DIR):
-	$(MD) $@
-	$(MD) $@/gameswf_as_classes
-
-$(GSBASE_OBJ_DIR)/%.o: $(EXTLIBS_DIR)/gameswf/base/%.cpp | $(GSBASE_OBJ_DIR)
-	$(CC_MSG)
-	$(SILENT)$(CXX) -c $< -o $@ $(CXXFLAGS) $(CPPFLAGS) -Wno-deprecated
-
-$(GSBASE_OBJ_DIR)/%.o: $(EXTLIBS_DIR)/gameswf/base/%.c | $(GSBASE_OBJ_DIR)
-	$(CC_MSG)
-	$(SILENT)$(CC) -c $< -o $@ $(CFLAGS) $(CPPFLAGS)
-
-$(GSBASE_OBJ_DIR):
-	$(MD) $@
-
 $(DATA_PATH):
 	$(MD) -p $(DESTDIR)$@
 
@@ -813,4 +553,4 @@ smallclean:
 	-$(RM) $(OBJ_DIR)/*.o *~ core
 
 clean:
-	-$(RM) $(OBJ_DIR)/*.o $(EXPAT_OBJ_DIR)/*.o $(SQUIRREL_OBJ_DIR)/*.o $(SQSTDLIB_OBJ_DIR)/*.o $(AUDIO_OBJ_DIR)/*.o $(NOWIDE_OBJ_DIR)/*.o $(GSBASE_OBJ_DIR)/*.o $(GAMESWF_OBJ_DIR)/*.o $(GAMESWF_OBJ_DIR)/gameswf_as_classes/*.o $(OBJ_DIR)/*.a $(OBJ_DIR)/*.res *~ core attract attract.debug
+	-$(RM) $(OBJ_DIR)/*.o $(EXPAT_OBJ_DIR)/*.o $(SQUIRREL_OBJ_DIR)/*.o $(SQSTDLIB_OBJ_DIR)/*.o $(NOWIDE_OBJ_DIR)/*.o $(OBJ_DIR)/*.a $(OBJ_DIR)/*.res *~ core attract attract.debug

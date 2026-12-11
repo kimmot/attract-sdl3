@@ -20,8 +20,6 @@
  *
  */
 
-#include <SFML/System/InputStream.hpp>
-
 #include <list>
 #include <map>
 #include <queue>
@@ -45,20 +43,20 @@
 
 namespace
 {
-	// stb_image callbacks that operate on a sf::InputStream
+	// stb_image callbacks that operate on a FeInputStream
 	int read(void* user, char* data, int size)
 	{
-		sf::InputStream* stream = static_cast<sf::InputStream*>(user);
+		FeInputStream* stream = static_cast<FeInputStream*>(user);
 		return static_cast<int>(stream->read(data, size));
 	}
 	void skip(void* user, int size)
 	{
-		sf::InputStream* stream = static_cast<sf::InputStream*>(user);
+		FeInputStream* stream = static_cast<FeInputStream*>(user);
 		stream->seek(stream->tell() + size);
 	}
 	int eof(void* user)
 	{
-		sf::InputStream* stream = static_cast<sf::InputStream*>(user);
+		FeInputStream* stream = static_cast<FeInputStream*>(user);
 		return stream->tell() >= stream->getSize();
 	}
 	std::recursive_mutex g_mutex;
@@ -344,7 +342,7 @@ public:
 	bool m_load_images_in_bg;
 };
 
-FeImageLoaderEntry::FeImageLoaderEntry( sf::InputStream *s )
+FeImageLoaderEntry::FeImageLoaderEntry( FeInputStream *s )
 		: m_stream( s ),
 		m_ref_count( 0 ),
 		m_width( 0 ),
@@ -414,7 +412,7 @@ FeImageLoader::~FeImageLoader()
 
 bool FeImageLoader::load_image_from_file( const std::string &fn, FeImageLoaderEntry **e )
 {
-	sf::InputStream *fs = new FeFileInputStream( fn );
+	FeInputStream *fs = new FeFileInputStream( fn );
 	return internal_load_image( fn, fs, e );
 }
 
@@ -427,7 +425,7 @@ bool FeImageLoader::load_image_from_archive( const std::string &arch, const std:
 	return internal_load_image( key, zs, e );
 }
 
-bool FeImageLoader::internal_load_image( const std::string &key, sf::InputStream *stream, FeImageLoaderEntry **e )
+bool FeImageLoader::internal_load_image( const std::string &key, FeInputStream *stream, FeImageLoaderEntry **e )
 {
 	FeImageLoaderEntry *temp_e( NULL );
 

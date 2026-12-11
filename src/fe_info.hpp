@@ -306,12 +306,8 @@ private:
 //
 // Defines used to disable features that are unsupported on certain systems
 //
-#if defined(USE_DRM) || defined(SFML_SYSTEM_MACOS)
+#if defined(__APPLE__)
  #define NO_PAUSE_HOTKEY
-#endif
-
-#if defined(USE_DRM)
- #define NO_NBM_WAIT
 #endif
 
 //

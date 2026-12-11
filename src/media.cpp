@@ -1415,6 +1415,35 @@ const char *FeMedia::get_metadata( const char *tag )
 }
 
 #if FE_HWACCEL
+namespace
+{
+	bool is_cuda_hwaccel_available()
+	{
+#ifdef FE_HWACCEL_NVDEC
+		return true;
+#else
+		return ( av_hwdevice_find_type_by_name( "cuda" ) != AV_HWDEVICE_TYPE_NONE );
+#endif
+	}
+
+	const char *fe_hwaccel_display_name( enum AVHWDeviceType type )
+	{
+		if ( type == AV_HWDEVICE_TYPE_CUDA )
+			return "nvdec";
+		return av_hwdevice_get_type_name( type );
+	}
+
+	bool fe_hwaccel_matches_name( enum AVHWDeviceType type, const std::string &decoder_name )
+	{
+		const char *av_name = av_hwdevice_get_type_name( type );
+		if ( av_name && ( decoder_name.compare( av_name ) == 0 ) )
+			return true;
+		if ( ( type == AV_HWDEVICE_TYPE_CUDA ) && ( decoder_name.compare( "nvdec" ) == 0 ) )
+			return true;
+		return false;
+	}
+}
+
 //
 // A list of the 'HWDEVICE' ffmpeg hwaccels that we support
 //
@@ -1423,18 +1452,16 @@ enum AVHWDeviceType fe_hw_accels[] =
 #ifdef FE_HWACCEL_VAAPI
 	AV_HWDEVICE_TYPE_VAAPI,
 #endif
-#ifdef FE_HWACCEL_VDPAU
-	AV_HWDEVICE_TYPE_VDPAU,
-#endif
+	AV_HWDEVICE_TYPE_CUDA,
 
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 	AV_HWDEVICE_TYPE_DXVA2,
  #if (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT( 56, 67, 100 ))
 	AV_HWDEVICE_TYPE_D3D11VA,
  #endif
 #endif
 
-#ifdef SFML_SYSTEM_MACOS
+#ifdef __APPLE__
  #if (LIBAVUTIL_VERSION_INT >= AV_VERSION_INT( 57, 63, 100 ))
 	AV_HWDEVICE_TYPE_VIDEOTOOLBOX,
  #endif
@@ -1461,7 +1488,10 @@ void FeMedia::get_decoder_list( std::vector< std::string > &l )
 #if FE_HWACCEL
 	for ( int i=0; fe_hw_accels[i] != AV_HWDEVICE_TYPE_NONE; i++ )
 	{
-		const char *name = av_hwdevice_get_type_name( fe_hw_accels[i] );
+		if ( ( fe_hw_accels[i] == AV_HWDEVICE_TYPE_CUDA ) && !is_cuda_hwaccel_available() )
+			continue;
+
+		const char *name = fe_hwaccel_display_name( fe_hw_accels[i] );
 		if ( name != NULL )
 			l.push_back( name );
 	}
@@ -1521,7 +1551,10 @@ void try_hw_accel( AVCodecContext *&codec_ctx, FeAVCodec *&dec )
 #if FE_HWACCEL
 	for ( int i=0; fe_hw_accels[i] != AV_HWDEVICE_TYPE_NONE; i++ )
 	{
-		if ( g_decoder.compare( av_hwdevice_get_type_name( fe_hw_accels[i] ) ) != 0 )
+		if ( ( fe_hw_accels[i] == AV_HWDEVICE_TYPE_CUDA ) && !is_cuda_hwaccel_available() )
+			continue;
+
+		if ( !fe_hwaccel_matches_name( fe_hw_accels[i], g_decoder ) )
 			continue;
 
 		AVBufferRef *device_ctx=NULL;
@@ -1530,7 +1563,7 @@ void try_hw_accel( AVCodecContext *&codec_ctx, FeAVCodec *&dec )
 		if ( ret < 0 )
 		{
 			FeLog() << "error creating hw device context: "
-				<< av_hwdevice_get_type_name( fe_hw_accels[i] ) << std::endl;
+				<< fe_hwaccel_display_name( fe_hw_accels[i] ) << std::endl;
 			return;
 		}
 
@@ -1538,7 +1571,7 @@ void try_hw_accel( AVCodecContext *&codec_ctx, FeAVCodec *&dec )
 		codec_ctx->hwaccel_flags = AV_HWACCEL_FLAG_IGNORE_LEVEL;
 
 		FeDebug() << "created hw device: "
-				<< av_hwdevice_get_type_name( fe_hw_accels[i] ) << std::endl;
+				<< fe_hwaccel_display_name( fe_hw_accels[i] ) << std::endl;
 	}
 #endif
 }

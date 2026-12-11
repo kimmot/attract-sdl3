@@ -23,16 +23,15 @@
 #ifndef FE_UTIL_HPP
 #define FE_UTIL_HPP
 
+#include <cstdint>
 #include <vector>
 #include <string>
-#include <SFML/Config.hpp>
 
 #ifdef FE_DEBUG
 #include <cassert>
 #endif
 
 #define FE_VERSION_INT( a, b, c ) ((a)<<16 | (b)<<8 | (c))
-#define SFML_VERSION_INT FE_VERSION_INT( SFML_VERSION_MAJOR, SFML_VERSION_MINOR, SFML_VERSION_PATCH )
 
 extern const char *FE_WHITESPACE;
 
@@ -280,23 +279,7 @@ const char *get_OS_string();
 //
 // return the contents of the clipboard (if implemented for OS)
 //
-std::basic_string<sf::Uint32> clipboard_get_content();
-
-//
-// We use this in fe_window but implement it here because the XWindows
-// namespace (Window, etc) clashes with the SFML namespace used in fe_window
-// (sf::Window)
-//
-#if defined(USE_XLIB)
-void get_x11_multimon_geometry( int &x, int &y, unsigned int &width, unsigned int &height );
-void get_x11_primary_screen_size( unsigned int &width, unsigned int &height );
-
-// set foreground window to the specified window.
-void set_x11_foreground_window( unsigned long w );
-
-// set window with fullscreen wm hint.
-void set_x11_fullscreen_state( unsigned long w );
-#endif
+std::u32string clipboard_get_content();
 
 #ifndef NO_MOVIE
 //
@@ -340,7 +323,7 @@ bool get_console_stdin( std::string &str );
 //
 // Windows systems: Hide the console window if not launched from the command line
 //
-#ifdef SFML_SYSTEM_WINDOWS
+#ifdef _WIN32
 void hide_console();
 #endif
 
