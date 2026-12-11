@@ -255,7 +255,8 @@ namespace
 				"uniform mat4 fe_uMVP;\n"
 				"uniform mat4 fe_uTexMatrix[1];\n"
 				"out vec4 fe_vColor;\n"
-				"out vec4 fe_vTexCoord[1];\n";
+				"out vec4 fe_vTexCoord[1];\n"
+				"#define ftransform() (fe_uMVP * vec4(fe_aPosition, 0.0, 1.0))\n";
 
 			return std::string( VERT_PREAMBLE ) + body;
 		}

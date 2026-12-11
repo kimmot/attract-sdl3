@@ -40,6 +40,9 @@ namespace
 
 	int joymap2feid( int raw_id )
 	{
+		if ( ( raw_id < 0 ) || ( raw_id >= (int)FeJoystick::Count ) )
+			return FeJoystick::Count - 1;
+
 		return g_joyfemap[ raw_id ];
 	}
 

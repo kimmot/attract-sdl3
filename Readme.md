@@ -1,20 +1,37 @@
-Attract-Mode Frontend
----------------------
+Attract-Mode Frontend (`attract-sdl3`)
+--------------------------------------
 
 Attract-Mode is a graphical frontend for command line emulators such as
 MAME, MESS, and Nestopia.  It hides the underlying operating system and is
 intended to be controlled with a joystick, gamepad or spin dial, making it
 ideal for use in arcade cabinet setups.
 
-Attract-Mode was originally developed for Linux.  It is known to work on
-Linux (x86, x86-64, ARM, Raspberry Pi), Mac OS X and Windows based-systems.
+This repository is the **`attract-sdl3`** fork, which migrates Attract-Mode
+from the legacy SFML 2 / X11 / OpenAL / SWF stack to a modern native
+architecture while maintaining full compatibility with existing Squirrel
+layouts, plug-ins, romlists, and `attract.cfg` configurations:
+
+- **Native Wayland & SDL3**: Uses SDL3 for windowing, display enumeration,
+  unified keyboard/mouse/gamepad input, and audio output via `SDL_AudioStream`,
+  enabling native Wayland operation without requiring X11 or XWayland.
+- **Native OpenGL 3.3+ Renderer**: Renders directly via OpenGL 3.3+ (or
+  OpenGL ES with `USE_GLES=1`) with FBO-backed render surfaces and GLSL shaders.
+- **Direct FreeType2 Text Rendering**: Renders text using a direct FreeType2
+  RGBA8 glyph atlas with Fontconfig font discovery on Linux/FreeBSD.
+- **Hardware-Accelerated Video**: Uses FFmpeg for video and audio decoding,
+  with optional Linux hardware acceleration via `FE_HWACCEL_NVDEC=1` (NVDEC)
+  and `FE_HWACCEL_VAAPI=1` (VA-API).
+
+Attract-Mode was originally developed for Linux and supports Linux (x86,
+x86-64, ARM, Raspberry Pi), macOS, FreeBSD, and Windows.
 
 Attract-Mode is licensed under the terms of the GNU General Public License,
 version 3 or later.
 
-Please visit <http://attractmode.org> for more information.
+Please visit <http://attractmode.org> for more information on upstream
+Attract-Mode.
 
-See [Compile.md][] if you intend to compile Attract-Mode from source.
+See [Compile.md][] if you intend to compile `attract-sdl3` from source.
 
 Quick Start
 -----------

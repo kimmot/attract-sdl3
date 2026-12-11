@@ -23,6 +23,7 @@
 #include "fe_util.hpp"
 #include "fe_settings.hpp"
 #include "fe_window.hpp"
+#include "fe_gl.hpp"
 #include "fe_present.hpp"
 #include "fe_time.hpp"
 #include "fe_utf.hpp"
@@ -43,6 +44,7 @@
 #endif
 
 #include <algorithm>
+#include <cstring>
 #include <iostream>
 #include "nowide/fstream.hpp"
 
@@ -190,6 +192,7 @@ void FeWindow::initial_create()
 		}
 		m_sdl_initialized = true;
 		FeJoystick::init();
+		m_fes.on_joystick_connect();
 	}
 
 	// Tear down any existing window/context if recreating after mode change
@@ -429,10 +432,25 @@ void FeWindow::initial_create()
 	}
 }
 
+static bool is_wayland_video_driver()
+{
+	const char *driver = SDL_GetCurrentVideoDriver();
+	return ( driver && ( std::strcmp( driver, "wayland" ) == 0 ) );
+}
+
 void FeWindow::hide_for_launch()
 {
 	if ( !m_window )
 		return;
+
+	// On Wayland, hiding/minimizing a fullscreen window destroys its wl_surface /
+	// EGLSurface and causes NVIDIA EGL to fail on return. The compositor
+	// suspends background frame callbacks automatically when the game takes focus.
+	if ( is_wayland_video_driver() )
+	{
+		FeDebug() << "Wayland video driver active; keeping window surface alive for emulator launch" << std::endl;
+		return;
+	}
 
 	FeDebug() << "Hiding Attract-Mode window for emulator launch" << std::endl;
 	SDL_MinimizeWindow( m_window );
@@ -444,10 +462,33 @@ void FeWindow::restore_after_launch()
 	if ( !m_window )
 		return;
 
-	SDL_ShowWindow( m_window );
-	SDL_RestoreWindow( m_window );
+	if ( !is_wayland_video_driver() && ( m_fes.get_window_mode() == FeSettings::Fullscreen ) )
+	{
+		SDL_ShowWindow( m_window );
+		SDL_RestoreWindow( m_window );
+	}
 	SDL_RaiseWindow( m_window );
-	SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+	SDL_PumpEvents();
+
+	if ( m_gl_ctx )
+	{
+		SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+		if ( !SDL_GL_SetSwapInterval( 1 ) )
+			SDL_GL_SetSwapInterval( 0 );
+
+		if ( fe_gl::BindFramebuffer )
+			fe_gl::BindFramebuffer( GL_FRAMEBUFFER, 0 );
+
+		FeVector2u px = getPixelSize();
+		if ( px.x > 0 && px.y > 0 )
+			glViewport( 0, 0, static_cast<GLsizei>( px.x ), static_cast<GLsizei>( px.y ) );
+	}
+
+	if ( FePresent *fep = FePresent::script_get_fep() )
+	{
+		fep->redraw_surfaces();
+		fep->flag_redraw();
+	}
 }
 
 void launch_callback( void *o )
@@ -611,10 +652,7 @@ bool FeWindow::run()
 	}
 
 #if defined(__linux__)
-	if ( m_fes.get_window_mode() == FeSettings::Fullscreen )
-		restore_after_launch();
-	else if ( m_window )
-		SDL_RaiseWindow( m_window );
+	restore_after_launch();
 #elif defined(__APPLE__)
 	osx_take_focus();
 #elif defined(_WIN32)
