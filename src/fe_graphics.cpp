@@ -23,6 +23,7 @@
 #include "fe_graphics.hpp"
 #include "fe_gl.hpp"
 #include "nowide/cstdio.hpp"
+#include <SDL3/SDL.h>
 #include <zlib.h>
 #include <algorithm>
 #include <cctype>
@@ -50,8 +51,11 @@ namespace
 		if ( !g_whiteTexture )
 		{
 			const uint8_t white[4] = { 255, 255, 255, 255 };
+			if ( fe_gl::ActiveTexture )
+				fe_gl::ActiveTexture( GL_TEXTURE0 );
 			glGenTextures( 1, &g_whiteTexture );
 			glBindTexture( GL_TEXTURE_2D, g_whiteTexture );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
@@ -453,7 +457,10 @@ bool FeTexture::create( unsigned int width, unsigned int height )
 	m_hasMipmap = false;
 	m_pixelsFlipped = false;
 
+	if ( fe_gl::ActiveTexture )
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
 	glBindTexture( GL_TEXTURE_2D, m_texture );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8,
 		static_cast<GLsizei>( width ), static_cast<GLsizei>( height ),
 		0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
@@ -484,6 +491,8 @@ void FeTexture::update( const uint8_t *rgba, unsigned int width, unsigned int he
 	if ( !m_texture || !rgba || width == 0 || height == 0 )
 		return;
 
+	if ( fe_gl::ActiveTexture )
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
 	glBindTexture( GL_TEXTURE_2D, m_texture );
 	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 	glTexSubImage2D( GL_TEXTURE_2D, 0,
@@ -524,6 +533,8 @@ void FeTexture::setSmooth( bool smooth )
 		m_smooth = smooth;
 		if ( m_texture )
 		{
+			if ( fe_gl::ActiveTexture )
+				fe_gl::ActiveTexture( GL_TEXTURE0 );
 			glBindTexture( GL_TEXTURE_2D, m_texture );
 			applyParameters();
 			glBindTexture( GL_TEXTURE_2D, 0 );
@@ -538,6 +549,8 @@ void FeTexture::setRepeated( bool repeated )
 		m_repeated = repeated;
 		if ( m_texture )
 		{
+			if ( fe_gl::ActiveTexture )
+				fe_gl::ActiveTexture( GL_TEXTURE0 );
 			glBindTexture( GL_TEXTURE_2D, m_texture );
 			applyParameters();
 			glBindTexture( GL_TEXTURE_2D, 0 );
@@ -551,6 +564,8 @@ bool FeTexture::generateMipmap()
 		return false;
 
 	m_hasMipmap = true;
+	if ( fe_gl::ActiveTexture )
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
 	glBindTexture( GL_TEXTURE_2D, m_texture );
 	fe_gl::GenerateMipmap( GL_TEXTURE_2D );
 	applyParameters();
@@ -970,11 +985,27 @@ void FeShaderProgram::bind( const float mvp[16], const float texMatrix[16], cons
 			fe_gl::ActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( unit ) );
 			glBindTexture( GL_TEXTURE_2D, binding.second->getNativeHandle() );
 			fe_gl::Uniform1i( loc, unit );
+			fe_gl::ActiveTexture( GL_TEXTURE0 );
 			++unit;
 		}
 	}
 
 	fe_gl::ActiveTexture( GL_TEXTURE0 );
+}
+
+void FeShaderProgram::unbind() const
+{
+	if ( !m_textureBindings.empty() && fe_gl::ActiveTexture )
+	{
+		for ( size_t i = 0; i < m_textureBindings.size(); ++i )
+		{
+			fe_gl::ActiveTexture( GL_TEXTURE1 + static_cast<GLenum>( i ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
+	}
+	if ( fe_gl::UseProgram )
+		fe_gl::UseProgram( 0 );
 }
 
 // ============================================================================
@@ -1083,7 +1114,29 @@ void FeRenderTarget::resetGLState( int width, int height )
 		fe_gl::UseProgram( 0 );
 
 	if ( fe_gl::ActiveTexture )
+	{
+		fe_gl::ActiveTexture( GL_TEXTURE1 );
+		glBindTexture( GL_TEXTURE_2D, 0 );
 		fe_gl::ActiveTexture( GL_TEXTURE0 );
+	}
+	glBindTexture( GL_TEXTURE_2D, 0 );
+}
+
+void FeRenderTarget::resetGLBindings()
+{
+	if ( !fe_gl::is_initialized() || !SDL_GL_GetCurrentContext() )
+		return;
+
+	if ( fe_gl::BindFramebuffer )
+		fe_gl::BindFramebuffer( GL_FRAMEBUFFER, 0 );
+	if ( fe_gl::UseProgram )
+		fe_gl::UseProgram( 0 );
+	if ( fe_gl::ActiveTexture )
+	{
+		fe_gl::ActiveTexture( GL_TEXTURE1 );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
+	}
 	glBindTexture( GL_TEXTURE_2D, 0 );
 }
 
@@ -1190,6 +1243,10 @@ void FeRenderTarget::draw( const FeVertex *vertices,
 
 	fe_gl::BindVertexArray( 0 );
 	fe_gl::BindBuffer( GL_ARRAY_BUFFER, 0 );
+
+	shader->unbind();
+	if ( fe_gl::ActiveTexture )
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
 }
 
 // ============================================================================
@@ -1227,6 +1284,10 @@ bool FeRenderTexture::create( unsigned int width, unsigned int height )
 
 	if ( !m_texture.create( width, height ) )
 		return false;
+
+	if ( fe_gl::ActiveTexture )
+		fe_gl::ActiveTexture( GL_TEXTURE0 );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 
 	m_texture.setFlipped( true );
 

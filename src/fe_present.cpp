@@ -323,6 +323,7 @@ void FePresent::clear()
 	m_layoutScale.y = 1.0;
 
 	FeBlend::clear_default_shaders();
+	FeRenderTarget::resetGLBindings();
 }
 
 void FePresent::draw( FeRenderTarget& target, FeRenderStates states ) const
@@ -1211,6 +1212,7 @@ void FePresent::post_run()
 		(*its)->set_volume( m_feSettings->get_play_volume( FeSoundInfo::Sound ) );
 
 	set_video_play_state( m_playMovies );
+	FeRenderTarget::resetGLBindings();
 	on_transition( FromGame, FromToNoValue );
 
 	reset_screen_saver();

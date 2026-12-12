@@ -256,6 +256,7 @@ public:
 
 	// Used internally by FeRenderTarget::draw
 	void bind( const float mvp[16], const float texMatrix[16], const FeTexture *currentTex ) const;
+	void unbind() const;
 
 private:
 	bool compileAndLink( const std::string *vertSrc, const std::string *fragSrc );
@@ -295,6 +296,7 @@ public:
 	void invalidateResources();
 
 	static void resetGLState( int width, int height );
+	static void resetGLBindings();
 
 protected:
 	void ensureResources();
