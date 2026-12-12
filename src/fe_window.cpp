@@ -461,6 +461,16 @@ class FeWindowRenderTarget : public FeRenderTarget
 {
 public:
 	FeVector2u getSize() const override { return m_size; }
+	bool setActive( bool active = true ) override
+	{
+		if ( active && m_size.x > 0 && m_size.y > 0 )
+		{
+			if ( fe_gl::BindFramebuffer )
+				fe_gl::BindFramebuffer( GL_FRAMEBUFFER, 0 );
+			glViewport( 0, 0, static_cast<GLsizei>( m_size.x ), static_cast<GLsizei>( m_size.y ) );
+		}
+		return true;
+	}
 };
 
 void FeWindow::restore_after_launch()
@@ -494,6 +504,8 @@ void FeWindow::restore_after_launch()
 	int lw = 0, lh = 0;
 	SDL_GetWindowSize( m_window, &lw, &lh );
 
+	const FeVector2u prev_size = m_render_target ? m_render_target->getSize() : FeVector2u( 0, 0 );
+
 	if ( m_gl_ctx )
 	{
 		SDL_GL_MakeCurrent( m_window, m_gl_ctx );
@@ -501,9 +513,6 @@ void FeWindow::restore_after_launch()
 			SDL_GL_SetSwapInterval( 0 );
 
 		FeRenderTarget::resetGLState( w, h );
-
-		if ( m_render_target )
-			m_render_target->invalidateResources();
 	}
 
 	if ( ( w > 0 ) && ( h > 0 ) )
@@ -517,8 +526,12 @@ void FeWindow::restore_after_launch()
 		m_render_target->setOrtho( 0.f, ortho_w, ortho_h, 0.f );
 	}
 
-	if ( FePresent *fep = FePresent::script_get_fep() )
-		fep->on_window_resized( ( lw > 0 ) ? lw : w, ( lh > 0 ) ? lh : h );
+	if ( ( w > 0 ) && ( h > 0 )
+		&& ( prev_size.x != static_cast<unsigned int>( w ) || prev_size.y != static_cast<unsigned int>( h ) ) )
+	{
+		if ( FePresent *fep = FePresent::script_get_fep() )
+			fep->on_window_resized( ( lw > 0 ) ? lw : w, ( lh > 0 ) ? lh : h );
+	}
 }
 
 void launch_callback( void *o )

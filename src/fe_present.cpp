@@ -987,12 +987,14 @@ void FePresent::on_window_resized( int width, int height )
 {
 	if ( ( width > 0 ) && ( height > 0 ) && ( m_mon.size() == 1 ) )
 	{
+		if ( m_mon[0].size.x == width && m_mon[0].size.y == height )
+			return;
+
 		m_mon[0].size.x = width;
 		m_mon[0].size.y = height;
 	}
 
 	set_transforms();
-	redraw_surfaces();
 	flag_redraw();
 }
 
