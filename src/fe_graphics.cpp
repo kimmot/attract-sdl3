@@ -98,7 +98,11 @@ namespace
 		if ( !g_defaultShader )
 		{
 			g_defaultShader = new FeShaderProgram();
-			g_defaultShader->loadFromMemory( DEFAULT_VERT_SRC, DEFAULT_FRAG_SRC );
+			if ( !g_defaultShader->loadFromMemory( DEFAULT_VERT_SRC, DEFAULT_FRAG_SRC ) )
+			{
+				delete g_defaultShader;
+				g_defaultShader = nullptr;
+			}
 		}
 		return g_defaultShader;
 	}
@@ -434,7 +438,8 @@ void FeTexture::destroy()
 {
 	if ( m_texture )
 	{
-		glDeleteTextures( 1, &m_texture );
+		if ( SDL_GL_GetCurrentContext() )
+			glDeleteTextures( 1, &m_texture );
 		m_texture = 0;
 	}
 	m_size = { 0, 0 };
@@ -719,7 +724,8 @@ void FeShaderProgram::destroy()
 {
 	if ( m_program )
 	{
-		fe_gl::DeleteProgram( m_program );
+		if ( fe_gl::DeleteProgram && SDL_GL_GetCurrentContext() )
+			fe_gl::DeleteProgram( m_program );
 		m_program = 0;
 	}
 	m_mvpLoc = -1;
@@ -1210,6 +1216,8 @@ void FeRenderTarget::draw( const FeVertex *vertices,
 	const FeShaderProgram *shader = ( states.shader && states.shader->isLoaded() )
 		? states.shader
 		: get_default_shader();
+	if ( !shader || !shader->isLoaded() )
+		return;
 	shader->bind( mvp, texMatrix, states.texture );
 
 	// Stream vertices into VBO

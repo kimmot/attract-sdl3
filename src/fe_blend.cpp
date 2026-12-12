@@ -101,8 +101,12 @@ FeShaderProgram *FeBlend::get_default_shader( int blend_mode )
 			if ( !default_shader_multiplied )
 			{
 				default_shader_multiplied = new FeShaderProgram();
-				default_shader_multiplied->loadFromMemory(
-					DEFAULT_SHADER_GLSL_MULTIPLIED, FeShaderProgram::Fragment );
+				if ( !default_shader_multiplied->loadFromMemory(
+					DEFAULT_SHADER_GLSL_MULTIPLIED, FeShaderProgram::Fragment ) )
+				{
+					delete default_shader_multiplied;
+					default_shader_multiplied = nullptr;
+				}
 			}
 			return default_shader_multiplied;
 
@@ -110,8 +114,12 @@ FeShaderProgram *FeBlend::get_default_shader( int blend_mode )
 			if ( !default_shader_overlay )
 			{
 				default_shader_overlay = new FeShaderProgram();
-				default_shader_overlay->loadFromMemory(
-					DEFAULT_SHADER_GLSL_OVERLAY, FeShaderProgram::Fragment );
+				if ( !default_shader_overlay->loadFromMemory(
+					DEFAULT_SHADER_GLSL_OVERLAY, FeShaderProgram::Fragment ) )
+				{
+					delete default_shader_overlay;
+					default_shader_overlay = nullptr;
+				}
 			}
 			return default_shader_overlay;
 
@@ -119,8 +127,12 @@ FeShaderProgram *FeBlend::get_default_shader( int blend_mode )
 			if ( !default_shader_premultiplied )
 			{
 				default_shader_premultiplied = new FeShaderProgram();
-				default_shader_premultiplied->loadFromMemory(
-					DEFAULT_SHADER_GLSL_PREMULTIPLIED, FeShaderProgram::Fragment );
+				if ( !default_shader_premultiplied->loadFromMemory(
+					DEFAULT_SHADER_GLSL_PREMULTIPLIED, FeShaderProgram::Fragment ) )
+				{
+					delete default_shader_premultiplied;
+					default_shader_premultiplied = nullptr;
+				}
 			}
 			return default_shader_premultiplied;
 
