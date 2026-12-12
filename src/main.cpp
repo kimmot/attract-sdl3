@@ -350,6 +350,37 @@ int main(int argc, char *argv[])
 				if ( feSettings.switch_from_clone_group() )
 					feVM.update_to_new_list( 0, true );
 
+				if ( !exit_selected && window.isOpen() )
+				{
+					// Warm up layout and video ticks while window remains hidden
+					for ( int i = 0; i < 2; ++i )
+					{
+						if ( window.check_quit_requested() )
+						{
+							exit_selected = true;
+							break;
+						}
+						feVM.on_tick();
+						feVM.video_tick();
+						feVM.redraw_surfaces();
+						soundsys.tick();
+					}
+				}
+
+				if ( !exit_selected && window.isOpen() )
+				{
+					// Prime backbuffer with full-black overlay before showing the window
+					window.clear();
+					window.draw( feVM );
+					window.draw_fade_overlay( 1.0f );
+					window.display();
+
+					window.show_after_launch();
+
+					if ( !window.run_fade_transition( 1.0f, 0.0f, 350, true ) )
+						exit_selected = true;
+				}
+
 				has_focus=true;
 			}
 

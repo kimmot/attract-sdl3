@@ -54,6 +54,7 @@ private:
 	bool m_is_open;
 	bool m_key_repeat;
 	bool m_sdl_initialized;
+	bool m_hidden_for_launch;
 	FeVector2i m_rel_mouse_pos;
 	std::vector<FeEvent> m_pending_events;
 	std::unique_ptr<FeRenderTarget> m_render_target;
@@ -90,6 +91,11 @@ public:
 
 	void hide_for_launch();
 	void restore_after_launch();
+	void show_after_launch();
+
+	bool check_quit_requested();
+	void draw_fade_overlay( float alpha );
+	bool run_fade_transition( float start_alpha, float end_alpha, int duration_ms, bool tick_layout );
 
 	SDL_Window *get_sdl_window() const { return m_window; }
 };

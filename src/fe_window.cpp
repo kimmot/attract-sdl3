@@ -146,6 +146,7 @@ FeWindow::FeWindow( FeSettings &fes )
 	m_is_open( false ),
 	m_key_repeat( false ),
 	m_sdl_initialized( false ),
+	m_hidden_for_launch( false ),
 	m_rel_mouse_pos( 0, 0 )
 {
 }
@@ -441,7 +442,7 @@ static bool is_wayland_video_driver()
 
 void FeWindow::hide_for_launch()
 {
-	if ( !m_window )
+	if ( !m_window || m_hidden_for_launch )
 		return;
 
 	// On Wayland, hiding/minimizing a fullscreen window destroys its wl_surface /
@@ -456,6 +457,7 @@ void FeWindow::hide_for_launch()
 	FeDebug() << "Hiding Attract-Mode window for emulator launch" << std::endl;
 	SDL_MinimizeWindow( m_window );
 	SDL_HideWindow( m_window );
+	m_hidden_for_launch = true;
 }
 
 class FeWindowRenderTarget : public FeRenderTarget
@@ -479,12 +481,6 @@ void FeWindow::restore_after_launch()
 	if ( !m_window )
 		return;
 
-	if ( !is_wayland_video_driver() && ( m_fes.get_window_mode() == FeSettings::Fullscreen ) )
-	{
-		SDL_ShowWindow( m_window );
-		SDL_RestoreWindow( m_window );
-	}
-	SDL_RaiseWindow( m_window );
 	SDL_PumpEvents();
 
 	// Drain transient window events delivered while the launched program was running
@@ -534,6 +530,120 @@ void FeWindow::restore_after_launch()
 		if ( FePresent *fep = FePresent::script_get_fep() )
 			fep->on_window_resized( ( lw > 0 ) ? lw : w, ( lh > 0 ) ? lh : h );
 	}
+}
+
+void FeWindow::show_after_launch()
+{
+	if ( !m_window )
+		return;
+
+#if defined(__linux__)
+	if ( m_hidden_for_launch || ( !is_wayland_video_driver() && ( m_fes.get_window_mode() == FeSettings::Fullscreen ) ) )
+	{
+		SDL_ShowWindow( m_window );
+		SDL_RestoreWindow( m_window );
+	}
+	SDL_RaiseWindow( m_window );
+	SDL_PumpEvents();
+#elif defined(_WIN32)
+	if ( m_win_mode == FeSettings::Fullscreen )
+	{
+		SDL_ShowWindow( m_window );
+		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
+	}
+	else
+	{
+		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
+	}
+#endif
+	m_hidden_for_launch = false;
+}
+
+bool FeWindow::check_quit_requested()
+{
+	if ( !isOpen() )
+		return true;
+
+	SDL_PumpEvents();
+	SDL_Event sdl_ev;
+	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT ) > 0 )
+	{
+		m_is_open = false;
+		FeEvent ev;
+		ev.type = FeEvent::Closed;
+		m_pending_events.push_back( ev );
+		return true;
+	}
+
+	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_WINDOW_CLOSE_REQUESTED ) > 0 )
+	{
+		m_is_open = false;
+		FeEvent ev;
+		ev.type = FeEvent::Closed;
+		m_pending_events.push_back( ev );
+		return true;
+	}
+
+	return false;
+}
+
+void FeWindow::draw_fade_overlay( float alpha )
+{
+	if ( !m_window || !m_gl_ctx || alpha <= 0.0f )
+		return;
+
+	if ( alpha > 1.0f )
+		alpha = 1.0f;
+
+	FeVector2u log = getSize();
+	if ( log.x == 0 || log.y == 0 )
+		return;
+
+	FeRectangleShape fade_rect( FeVector2f( static_cast<float>( log.x ), static_cast<float>( log.y ) ) );
+	fade_rect.setFillColor( FeColor( 0, 0, 0, static_cast<uint8_t>( alpha * 255.0f + 0.5f ) ) );
+	draw( fade_rect );
+}
+
+bool FeWindow::run_fade_transition( float start_alpha, float end_alpha, int duration_ms, bool tick_layout )
+{
+	if ( !m_window || !m_gl_ctx )
+		return isOpen();
+
+	FePresent *fep = FePresent::script_get_fep();
+	FeClock fade_clock;
+
+	while ( true )
+	{
+		if ( check_quit_requested() )
+			return false;
+
+		const float elapsed_ms = static_cast<float>( fade_clock.getElapsedTime().asMilliseconds() );
+		const float t = ( duration_ms > 0 )
+			? std::min( 1.0f, std::max( 0.0f, elapsed_ms / static_cast<float>( duration_ms ) ) )
+			: 1.0f;
+		const float alpha = start_alpha + ( end_alpha - start_alpha ) * t;
+
+		if ( tick_layout && fep )
+			fep->tick();
+
+		if ( fep )
+			fep->redraw_surfaces();
+
+		clear();
+		if ( fep )
+			draw( *fep );
+		draw_fade_overlay( alpha );
+		display();
+
+		if ( t >= 1.0f )
+			break;
+
+		const float frame_ms = static_cast<float>( fade_clock.getElapsedTime().asMilliseconds() ) - elapsed_ms;
+		if ( frame_ms < 4.0f )
+			fe_sleep( fe_milliseconds( 4 ) );
+	}
+
+	return !check_quit_requested();
 }
 
 void launch_callback( void *o )
@@ -603,7 +713,14 @@ bool FeWindow::run()
 
 	bool have_paused_prog = m_running_pid && process_exists( m_running_pid );
 
-#ifdef _WIN32
+	// Smoothly fade the active layout frame to black before hiding and spawning the game
+	if ( !run_fade_transition( 0.0f, 1.0f, 250, false ) )
+		return false;
+
+#if defined(__linux__)
+	if ( m_fes.get_window_mode() == FeSettings::Fullscreen )
+		hide_for_launch();
+#elif defined(_WIN32)
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
 		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_BOTTOM );
@@ -706,16 +823,12 @@ bool FeWindow::run()
 #elif defined(_WIN32)
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
-		SDL_ShowWindow( m_window );
 		for ( int i = 0; i < 3; i++ )
 		{
 			clear();
 			display();
 		}
-		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 	}
-	else
-		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 #endif
 
 	if ( m_fes.get_info_bool( FeSettings::MoveMouseOnLaunch ) )
