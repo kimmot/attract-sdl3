@@ -270,6 +270,7 @@ void process_args( int argc, char *argv[],
 			FeLog() << std::endl;
 
 			SDL_SetHintWithPriority( SDL_HINT_VIDEO_DRIVER, "wayland", SDL_HINT_DEFAULT );
+			SDL_SetHint( SDL_HINT_NO_SIGNAL_HANDLERS, "1" );
 			if ( SDL_Init( SDL_INIT_VIDEO ) )
 			{
 				SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 3 );

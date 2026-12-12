@@ -22,6 +22,7 @@
 
 #include "fe_audio.hpp"
 #include "fe_base.hpp"
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <algorithm>
 #include <chrono>
@@ -32,18 +33,28 @@ bool FeAudioDevice::m_sdl_audio_init = false;
 bool FeAudioDevice::m_released = false;
 std::vector<FeAudioStreamer *> FeAudioDevice::m_streams;
 
+static bool init_sdl_audio_subsystem( bool &sdl_audio_init )
+{
+	if ( sdl_audio_init )
+		return true;
+
+	// Ensure SDL does not install SIGINT/SIGTERM handlers if audio initializes SDL before FeWindow.
+	SDL_SetHint( SDL_HINT_NO_SIGNAL_HANDLERS, "1" );
+	if ( !SDL_InitSubSystem( SDL_INIT_AUDIO ) )
+	{
+		FeLog() << "Error initializing SDL audio subsystem: " << SDL_GetError() << std::endl;
+		return false;
+	}
+
+	sdl_audio_init = true;
+	return true;
+}
+
 FeAudioDevice::FeAudioDevice()
 {
 	std::lock_guard<std::mutex> lock( m_mutex );
-	if ( !m_sdl_audio_init )
-	{
-		if ( !SDL_InitSubSystem( SDL_INIT_AUDIO ) )
-		{
-			FeLog() << "Error initializing SDL audio subsystem: " << SDL_GetError() << std::endl;
-			return;
-		}
-		m_sdl_audio_init = true;
-	}
+	if ( !init_sdl_audio_subsystem( m_sdl_audio_init ) )
+		return;
 
 	if ( !m_released )
 		ensure_open_locked();
@@ -76,15 +87,8 @@ void FeAudioDevice::ensure_open_locked()
 	if ( m_device_id != 0 )
 		return;
 
-	if ( !m_sdl_audio_init )
-	{
-		if ( !SDL_InitSubSystem( SDL_INIT_AUDIO ) )
-		{
-			FeLog() << "Error initializing SDL audio subsystem: " << SDL_GetError() << std::endl;
-			return;
-		}
-		m_sdl_audio_init = true;
-	}
+	if ( !init_sdl_audio_subsystem( m_sdl_audio_init ) )
+		return;
 
 	m_device_id = SDL_OpenAudioDevice( SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, nullptr );
 	if ( m_device_id == 0 )
