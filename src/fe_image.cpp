@@ -959,7 +959,8 @@ void FeTextureContainer::release_audio( bool state )
 FeSurfaceTextureContainer::FeSurfaceTextureContainer( int width, int height )
 	: m_clear( true )
 {
-	m_texture.create( width, height );
+	if ( width > 0 && height > 0 )
+		m_texture.create( static_cast<unsigned int>( width ), static_cast<unsigned int>( height ) );
 }
 
 FeSurfaceTextureContainer::~FeSurfaceTextureContainer()

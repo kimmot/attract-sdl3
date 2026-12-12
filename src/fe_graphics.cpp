@@ -988,10 +988,11 @@ void FeShaderProgram::bind( const float mvp[16], const float texMatrix[16], cons
 		GLint loc = fe_gl::GetUniformLocation( m_program, binding.first.c_str() );
 		if ( loc < 0 && binding.first == "texture" )
 			loc = fe_gl::GetUniformLocation( m_program, "fe_uTexture" );
-		if ( loc >= 0 && binding.second && binding.second->getNativeHandle() )
+		if ( loc >= 0 )
 		{
+			GLuint texId = binding.second ? binding.second->getNativeHandle() : 0;
 			fe_gl::ActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( unit ) );
-			glBindTexture( GL_TEXTURE_2D, binding.second->getNativeHandle() );
+			glBindTexture( GL_TEXTURE_2D, texId );
 			fe_gl::Uniform1i( loc, unit );
 			fe_gl::ActiveTexture( GL_TEXTURE0 );
 			++unit;
@@ -1050,15 +1051,18 @@ void FeRenderTarget::ensureResources()
 
 void FeRenderTarget::destroyResources()
 {
-	if ( m_vbo && fe_gl::DeleteBuffers )
+	const bool hasContext = ( SDL_GL_GetCurrentContext() != NULL );
+	if ( m_vbo )
 	{
-		fe_gl::DeleteBuffers( 1, &m_vbo );
+		if ( hasContext && fe_gl::DeleteBuffers )
+			fe_gl::DeleteBuffers( 1, &m_vbo );
 		m_vbo = 0;
 		m_vboCapacity = 0;
 	}
-	if ( m_vao && fe_gl::DeleteVertexArrays )
+	if ( m_vao )
 	{
-		fe_gl::DeleteVertexArrays( 1, &m_vao );
+		if ( hasContext && fe_gl::DeleteVertexArrays )
+			fe_gl::DeleteVertexArrays( 1, &m_vao );
 		m_vao = 0;
 	}
 }
@@ -1153,6 +1157,8 @@ void FeRenderTarget::resetGLState( int width, int height )
 
 void FeRenderTarget::resetGLBindings()
 {
+	g_fboStack.clear();
+
 	if ( !fe_gl::is_initialized() || !SDL_GL_GetCurrentContext() )
 		return;
 
@@ -1162,11 +1168,16 @@ void FeRenderTarget::resetGLBindings()
 		fe_gl::UseProgram( 0 );
 	if ( fe_gl::ActiveTexture )
 	{
-		fe_gl::ActiveTexture( GL_TEXTURE1 );
-		glBindTexture( GL_TEXTURE_2D, 0 );
-		fe_gl::ActiveTexture( GL_TEXTURE0 );
+		for ( int unit = 3; unit >= 0; --unit )
+		{
+			fe_gl::ActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( unit ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
 	}
-	glBindTexture( GL_TEXTURE_2D, 0 );
+	else
+	{
+		glBindTexture( GL_TEXTURE_2D, 0 );
+	}
 	while ( glGetError() != GL_NO_ERROR ) {}
 }
 
@@ -1178,7 +1189,8 @@ bool FeRenderTarget::setActive( bool active )
 
 void FeRenderTarget::clear( const FeColor &color )
 {
-	setActive( true );
+	if ( !setActive( true ) )
+		return;
 	glClearColor(
 		static_cast<float>( color.r ) / 255.f,
 		static_cast<float>( color.g ) / 255.f,
@@ -1202,7 +1214,8 @@ void FeRenderTarget::draw( const FeVertex *vertices,
 
 	while ( glGetError() != GL_NO_ERROR ) {}
 
-	setActive( true );
+	if ( !setActive( true ) )
+		return;
 	ensureResources();
 
 	if ( !m_vao || !m_vbo )
@@ -1291,11 +1304,19 @@ FeRenderTexture::~FeRenderTexture()
 
 void FeRenderTexture::destroy()
 {
-	if ( m_fbo && fe_gl::DeleteFramebuffers )
+	if ( m_active )
 	{
-		fe_gl::DeleteFramebuffers( 1, &m_fbo );
+		setActive( false );
+		m_active = false;
+	}
+
+	if ( m_fbo )
+	{
+		if ( fe_gl::DeleteFramebuffers && SDL_GL_GetCurrentContext() )
+			fe_gl::DeleteFramebuffers( 1, &m_fbo );
 		m_fbo = 0;
 	}
+	m_texture.destroy();
 	m_size = { 0, 0 };
 }
 
@@ -1327,6 +1348,31 @@ bool FeRenderTexture::create( unsigned int width, unsigned int height )
 		m_texture.getNativeHandle(), 0 );
 
 	bool ok = ( fe_gl::CheckFramebufferStatus( GL_FRAMEBUFFER ) == GL_FRAMEBUFFER_COMPLETE );
+	if ( ok )
+	{
+		// Initialize offscreen FBO storage to transparent black so surfaces with
+		// surface.clear = false never start with uninitialized VRAM contents.
+		GLfloat prevClearColor[4] = { 0.f, 0.f, 0.f, 0.f };
+		GLboolean prevColorMask[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
+		GLboolean prevScissor = glIsEnabled( GL_SCISSOR_TEST );
+		GLint prevViewport[4] = { 0, 0, 0, 0 };
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, prevClearColor );
+		glGetBooleanv( GL_COLOR_WRITEMASK, prevColorMask );
+		glGetIntegerv( GL_VIEWPORT, prevViewport );
+
+		if ( prevScissor )
+			glDisable( GL_SCISSOR_TEST );
+		glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+		glViewport( 0, 0, static_cast<GLsizei>( width ), static_cast<GLsizei>( height ) );
+		glClearColor( 0.f, 0.f, 0.f, 0.f );
+		glClear( GL_COLOR_BUFFER_BIT );
+
+		glViewport( prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3] );
+		glColorMask( prevColorMask[0], prevColorMask[1], prevColorMask[2], prevColorMask[3] );
+		glClearColor( prevClearColor[0], prevClearColor[1], prevClearColor[2], prevClearColor[3] );
+		if ( prevScissor )
+			glEnable( GL_SCISSOR_TEST );
+	}
 	fe_gl::BindFramebuffer( GL_FRAMEBUFFER, static_cast<GLuint>( prevFbo ) );
 
 	if ( !ok )
@@ -1341,8 +1387,12 @@ bool FeRenderTexture::create( unsigned int width, unsigned int height )
 
 bool FeRenderTexture::setActive( bool active )
 {
-	if ( !m_fbo )
+	if ( !m_fbo || !SDL_GL_GetCurrentContext() )
+	{
+		if ( !active )
+			m_active = false;
 		return false;
+	}
 
 	if ( active )
 	{

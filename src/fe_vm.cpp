@@ -320,7 +320,8 @@ FeVM::FeVM( FeSettings &fes, FeFontContainer &defaultfont, FeWindow &wnd, FeSoun
 	m_redraw_triggered( false ),
 	m_process_console_input( console_input ),
 	m_script_cfg( NULL ),
-	m_script_id( -1 )
+	m_script_id( -1 ),
+	m_reset_window_requested( false )
 {
 	srand( time( NULL ) );
 	vm_init();
@@ -373,6 +374,13 @@ void FeVM::set_overlay( FeOverlay *feo )
 	m_overlay = feo;
 }
 
+bool FeVM::consume_reset_window_request()
+{
+	bool requested = m_reset_window_requested;
+	m_reset_window_requested = false;
+	return requested;
+}
+
 bool FeVM::poll_command( FeInputMap::Command &c, FeEvent &ev, bool &from_ui )
 {
 	from_ui=false;
@@ -418,6 +426,7 @@ void FeVM::clear()
 	FePresent::clear();
 
 	m_last_ui_cmd = FeTime();
+	m_reset_window_requested = false;
 	m_ticks.clear();
 	m_trans.clear();
 	m_sig_handlers.clear();
@@ -2592,10 +2601,9 @@ void FeVM::cb_signal( const char *sig )
 	switch (i)
 	{
 	case 0: // "reset_window"
-		fev->m_window.on_exit();
-		fev->m_window.initial_create();
-		fev->init_monitors();
-		fev->m_posted_commands.push( FeInputMap::Reload );
+		// Defer window/context recreation until the caller can cleanly run
+		// EndLayout and release live GL resources before destroying the context.
+		fev->m_reset_window_requested = true;
 		break;
 
 	case 1: // "reload"

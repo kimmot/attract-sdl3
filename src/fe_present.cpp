@@ -55,6 +55,7 @@ FeFontContainer::~FeFontContainer()
 void FeFontContainer::set_font( const std::string &p, const std::string &n )
 {
 	m_name = n;
+	m_needs_reload = false;
 
 	if ( m_stream )
 	{

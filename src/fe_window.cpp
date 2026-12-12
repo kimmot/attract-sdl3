@@ -921,17 +921,21 @@ void FeWindow::close()
 {
 	m_is_open = false;
 	m_pending_events.clear();
-	m_render_target.reset();
 
 	if ( m_gl_ctx )
 	{
 		if ( m_window )
 			SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+		m_render_target.reset();
 		FeRenderTarget::resetGLState( 0, 0 );
 		if ( m_window )
 			SDL_GL_MakeCurrent( m_window, NULL );
 		SDL_GL_DestroyContext( m_gl_ctx );
 		m_gl_ctx = NULL;
+	}
+	else
+	{
+		m_render_target.reset();
 	}
 	fe_gl::reset();
 

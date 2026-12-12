@@ -91,6 +91,7 @@ private:
 	const FeScriptConfigurable *m_script_cfg;
 	int m_script_id;
 	FeTime m_last_ui_cmd;
+	bool m_reset_window_requested;
 
 	std::queue< FeInputMap::Command > m_posted_commands;
 	std::vector< FeCallback > m_ticks;
@@ -117,6 +118,7 @@ public:
 
 	void flag_redraw() { m_redraw_triggered = true; };
 	bool poll_command( FeInputMap::Command &c, FeEvent &ev, bool &from_ui );
+	bool consume_reset_window_request();
 	void clear(); // override of base class clear()
 
 	void update_to_new_list( int var=0, bool reset_display=false, bool suppress_transition=false ); // NOTE: override virtual function from FePresent

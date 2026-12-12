@@ -202,6 +202,7 @@ public:
 	unsigned int getNativeHandle() const noexcept { return m_texture; }
 
 private:
+	friend class FeRenderTexture;
 	void destroy();
 	void applyParameters();
 

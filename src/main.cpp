@@ -67,6 +67,32 @@ void process_args( int argc, char *argv[],
 			std::string &log_file,
 			FeLogLevel &log_level );
 
+static void recreate_window_context( FeVM &feVM, FeWindow &window, FeFontContainer &def_font )
+{
+	// Run EndLayout and release all GL-backed layout/font resources while
+	// the old GL context is still current, then recreate the window/context.
+	feVM.on_transition( EndLayout, 0 );
+	feVM.clear();
+	def_font.clear_font();
+	window.on_exit();
+	window.initial_create();
+	feVM.init_monitors();
+}
+
+static bool process_pending_window_reset( FeVM &feVM, FeWindow &window, FeSettings &feSettings,
+	FeFontContainer &def_font, std::string &def_font_path, std::string &def_font_file )
+{
+	if ( !feVM.consume_reset_window_request() )
+		return false;
+
+	recreate_window_context( feVM, window, def_font );
+	if ( feSettings.get_default_font_file( def_font_path, def_font_file ) )
+		def_font.set_font( def_font_path, def_font_file );
+	feVM.load_system_default_font();
+	feVM.load_layout( true );
+	return true;
+}
+
 int main(int argc, char *argv[])
 {
 	std::string config_path, cmdln_font, log_file;
@@ -251,17 +277,7 @@ int main(int argc, char *argv[])
 				// Recreate window if the window mode changed
 				const bool mode_changed = ( feSettings.get_window_mode() != old_mode );
 				if ( mode_changed )
-				{
-					// Run EndLayout and release all GL-backed layout/font resources while
-					// the old GL context is still current, then recreate the window/context
-					// before reloading fonts and layout.
-					feVM.on_transition( EndLayout, 0 );
-					feVM.clear();
-					def_font.clear_font();
-					window.on_exit();
-					window.initial_create();
-					feVM.init_monitors();
-				}
+					recreate_window_context( feVM, window, def_font );
 
 				if ( feSettings.get_default_font_file( def_font_path, def_font_file ) )
 					def_font.set_font( def_font_path, def_font_file );
@@ -366,6 +382,9 @@ int main(int argc, char *argv[])
 
 				if ( feSettings.switch_from_clone_group() )
 					feVM.update_to_new_list( 0, true );
+
+				process_pending_window_reset( feVM, window, feSettings,
+					def_font, def_font_path, def_font_file );
 
 				if ( !exit_selected && window.isOpen() )
 				{
@@ -1159,6 +1178,10 @@ int main(int argc, char *argv[])
 
 		if ( feVM.saver_activation_check() )
 			soundsys.sound_event( FeInputMap::ScreenSaver );
+
+		if ( process_pending_window_reset( feVM, window, feSettings,
+				def_font, def_font_path, def_font_file ) )
+			redraw=true;
 
 		if ( redraw || !feSettings.get_info_bool( FeSettings::PowerSaving ) )
 		{
