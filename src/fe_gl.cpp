@@ -81,7 +81,6 @@ namespace fe_gl
 	namespace
 	{
 		bool g_initialized = false;
-		bool g_core_profile = false;
 		bool g_has_fbo = false;
 		bool g_has_shaders = false;
 
@@ -166,14 +165,6 @@ namespace fe_gl
 		g_has_fbo = fbo_ok;
 		ok &= fbo_ok;
 
-		// Detect Core vs Compatibility profile
-		GLint profile_mask = 0;
-		glGetIntegerv( GL_CONTEXT_PROFILE_MASK, &profile_mask );
-		if ( glGetError() == GL_NO_ERROR )
-			g_core_profile = ( profile_mask & GL_CONTEXT_CORE_PROFILE_BIT ) != 0;
-		else
-			g_core_profile = false;
-
 		g_initialized = ok;
 		return ok;
 	}
@@ -181,7 +172,6 @@ namespace fe_gl
 	void reset()
 	{
 		g_initialized = false;
-		g_core_profile = false;
 		g_has_fbo = false;
 		g_has_shaders = false;
 
@@ -232,11 +222,6 @@ namespace fe_gl
 	bool is_initialized()
 	{
 		return g_initialized;
-	}
-
-	bool is_core_profile()
-	{
-		return g_core_profile;
 	}
 
 	bool has_fbo()

@@ -192,7 +192,6 @@ public:
 
 	// Reads RGBA pixels (top-to-bottom) via FBO + glReadPixels
 	bool copyToPixels( std::vector<uint8_t> &rgbaOut, unsigned int &width, unsigned int &height ) const;
-	bool saveToFile( const std::string &filename ) const;
 
 	static bool savePixelsToPng( const std::string &filename,
 	                             const uint8_t *rgba,
@@ -294,7 +293,6 @@ public:
 
 	void setOrtho( float left, float right, float bottom, float top );
 	void setSize( const FeVector2u &size );
-	void invalidateResources();
 
 	static void resetGLState( int width, int height );
 	static void resetGLBindings();
@@ -309,7 +307,6 @@ protected:
 private:
 	unsigned int m_vao{ 0 };
 	unsigned int m_vbo{ 0 };
-	size_t       m_vboCapacity{ 0 };
 };
 
 class FeRenderTexture : public FeRenderTarget

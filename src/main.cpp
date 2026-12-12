@@ -43,6 +43,7 @@
 #endif
 
 #include "fe_audio.hpp"
+#include <SDL3/SDL_init.h>
 
 #ifdef __ANDROID__
 #include "fe_util_android.hpp"
@@ -169,6 +170,8 @@ int main(int argc, char *argv[])
 	FeFontContainer def_font;
 	def_font.set_font( def_font_path, def_font_file );
 
+	bool was_open = false;
+	{
 	//
 	// Set up music/sound playing objects
 	//
@@ -1199,7 +1202,7 @@ int main(int argc, char *argv[])
 		soundsys.tick();
 	}
 
-	const bool was_open = window.isOpen();
+	was_open = window.isOpen();
 	window.on_exit();
 	feVM.on_stop_frontend();
 
@@ -1208,6 +1211,12 @@ int main(int argc, char *argv[])
 	FeRomListSorter::clear_title_rex();
 
 	soundsys.stop();
+	}
+
+	// All SDL subsystems (audio, video, joystick/gamepad) have now been
+	// cleaned up by their owning RAII objects; shut down SDL core.
+	SDL_Quit();
+
 	feSettings.save_state();
 
 #ifdef USE_LIBCURL

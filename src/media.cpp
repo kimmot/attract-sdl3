@@ -494,7 +494,6 @@ bool FeVideoImp::hw_retrieve_data( AVFrame *f )
 	if ( !desc || !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL) )
 		return false;
 
-	AVFrame *sw_frame = av_frame_alloc();
 	if ( hwaccel_output_format == AV_PIX_FMT_NONE )
 	{
 		hwaccel_output_format = hw_get_output_format( codec_ctx->hw_frames_ctx );
@@ -506,11 +505,22 @@ bool FeVideoImp::hw_retrieve_data( AVFrame *f )
 			<< ( ( out_desc && out_desc->name ) ? out_desc->name : "unknown" ) << std::endl;
 	}
 
+	if ( hwaccel_output_format == AV_PIX_FMT_NONE )
+		return false;
+
+	AVFrame *sw_frame = av_frame_alloc();
+	if ( !sw_frame )
+		return false;
+
 	sw_frame->format = hwaccel_output_format;
 
 	int err = av_hwframe_transfer_data( sw_frame, f, 0 );
 	if ( err < 0 )
+	{
 		FeLog() << "Error transferring hardware frame data." << std::endl;
+		av_frame_free( &sw_frame );
+		return false;
+	}
 
 	err = av_frame_copy_props( sw_frame, f );
 	if ( err < 0 )

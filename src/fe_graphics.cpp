@@ -38,6 +38,7 @@ namespace
 {
 	struct SavedFboState
 	{
+		const FeRenderTexture *owner;
 		GLint fbo;
 		GLint viewport[4];
 	};
@@ -648,15 +649,6 @@ bool FeTexture::copyToPixels( std::vector<uint8_t> &rgbaOut, unsigned int &width
 	return ok;
 }
 
-bool FeTexture::saveToFile( const std::string &filename ) const
-{
-	std::vector<uint8_t> pixels;
-	unsigned int w = 0, h = 0;
-	if ( !copyToPixels( pixels, w, h ) )
-		return false;
-	return savePixelsToPng( filename, pixels.data(), w, h );
-}
-
 bool FeTexture::savePixelsToPng( const std::string &filename,
                                  const uint8_t *rgba,
                                  unsigned int width,
@@ -1043,10 +1035,7 @@ void FeRenderTarget::ensureResources()
 	if ( !m_vao && fe_gl::GenVertexArrays )
 		fe_gl::GenVertexArrays( 1, &m_vao );
 	if ( !m_vbo && fe_gl::GenBuffers )
-	{
 		fe_gl::GenBuffers( 1, &m_vbo );
-		m_vboCapacity = 0;
-	}
 }
 
 void FeRenderTarget::destroyResources()
@@ -1057,7 +1046,6 @@ void FeRenderTarget::destroyResources()
 		if ( hasContext && fe_gl::DeleteBuffers )
 			fe_gl::DeleteBuffers( 1, &m_vbo );
 		m_vbo = 0;
-		m_vboCapacity = 0;
 	}
 	if ( m_vao )
 	{
@@ -1094,11 +1082,6 @@ void FeRenderTarget::setSize( const FeVector2u &size )
 {
 	m_size = size;
 	setOrtho( 0.f, static_cast<float>( size.x ), static_cast<float>( size.y ), 0.f );
-}
-
-void FeRenderTarget::invalidateResources()
-{
-	destroyResources();
 }
 
 void FeRenderTarget::resetGLState( int width, int height )
@@ -1265,7 +1248,6 @@ void FeRenderTarget::draw( const FeVertex *vertices,
 
 	const size_t neededBytes = vertexCount * sizeof( FeVertex );
 	fe_gl::BufferData( GL_ARRAY_BUFFER, static_cast<GLsizeiptr>( neededBytes ), vertices, GL_STREAM_DRAW );
-	m_vboCapacity = neededBytes;
 
 	fe_gl::EnableVertexAttribArray( 0 );
 	fe_gl::VertexAttribPointer( 0, 2, GL_FLOAT, GL_FALSE, sizeof( FeVertex ),
@@ -1399,6 +1381,7 @@ bool FeRenderTexture::setActive( bool active )
 		if ( !m_active )
 		{
 			SavedFboState saved{};
+			saved.owner = this;
 			glGetIntegerv( GL_FRAMEBUFFER_BINDING, &saved.fbo );
 			glGetIntegerv( GL_VIEWPORT, saved.viewport );
 			g_fboStack.push_back( saved );
@@ -1417,12 +1400,28 @@ bool FeRenderTexture::setActive( bool active )
 	{
 		if ( m_active )
 		{
-			if ( !g_fboStack.empty() )
+			size_t idx = g_fboStack.size();
+			while ( idx > 0 && g_fboStack[idx - 1].owner != this )
+				--idx;
+
+			if ( idx > 0 )
 			{
-				SavedFboState saved = g_fboStack.back();
-				g_fboStack.pop_back();
-				fe_gl::BindFramebuffer( GL_FRAMEBUFFER, static_cast<GLuint>( saved.fbo ) );
-				glViewport( saved.viewport[0], saved.viewport[1], saved.viewport[2], saved.viewport[3] );
+				const size_t pos = idx - 1;
+				SavedFboState saved = g_fboStack[pos];
+				if ( pos + 1 < g_fboStack.size() )
+				{
+					// Out-of-order deactivation: pass our saved outer state to the inner FBO
+					// above us so it restores the true outer target when it later deactivates.
+					g_fboStack[pos + 1].fbo = saved.fbo;
+					std::memcpy( g_fboStack[pos + 1].viewport, saved.viewport, sizeof( saved.viewport ) );
+					g_fboStack.erase( g_fboStack.begin() + static_cast<ptrdiff_t>( pos ) );
+				}
+				else
+				{
+					g_fboStack.pop_back();
+					fe_gl::BindFramebuffer( GL_FRAMEBUFFER, static_cast<GLuint>( saved.fbo ) );
+					glViewport( saved.viewport[0], saved.viewport[1], saved.viewport[2], saved.viewport[3] );
+				}
 			}
 			else
 			{

@@ -32,7 +32,6 @@ namespace fe_gl
 	bool init();
 	void reset();
 	bool is_initialized();
-	bool is_core_profile();
 	bool has_fbo();
 	bool has_shaders();
 

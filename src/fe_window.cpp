@@ -161,7 +161,7 @@ FeWindow::~FeWindow()
 	if ( m_sdl_initialized )
 	{
 		FeJoystick::shutdown();
-		SDL_Quit();
+		SDL_QuitSubSystem( SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD );
 		m_sdl_initialized = false;
 	}
 }
@@ -1062,6 +1062,14 @@ void FeWindow::pump_sdl_events()
 		switch ( sdl_ev.type )
 		{
 		case SDL_EVENT_QUIT:
+			m_is_open = false;
+			{
+				FeEvent ev;
+				ev.type = FeEvent::Closed;
+				m_pending_events.push_back( ev );
+			}
+			break;
+
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
 			{
