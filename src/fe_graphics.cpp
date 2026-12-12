@@ -21,6 +21,7 @@
  */
 
 #include "fe_graphics.hpp"
+#include "fe_blend.hpp"
 #include "fe_gl.hpp"
 #include "nowide/cstdio.hpp"
 #include <SDL3/SDL.h>
@@ -509,6 +510,7 @@ void FeTexture::update( const uint8_t *rgba, unsigned int width, unsigned int he
 		fe_gl::GenerateMipmap( GL_TEXTURE_2D );
 
 	glBindTexture( GL_TEXTURE_2D, 0 );
+	while ( glGetError() != GL_NO_ERROR ) {}
 }
 
 void FeTexture::applyParameters()
@@ -1096,6 +1098,19 @@ void FeRenderTarget::resetGLState( int width, int height )
 {
 	g_fboStack.clear();
 
+	if ( g_defaultShader )
+	{
+		delete g_defaultShader;
+		g_defaultShader = nullptr;
+	}
+	if ( g_whiteTexture )
+	{
+		if ( SDL_GL_GetCurrentContext() )
+			glDeleteTextures( 1, &g_whiteTexture );
+		g_whiteTexture = 0;
+	}
+	FeBlend::clear_default_shaders();
+
 	if ( fe_gl::BindFramebuffer )
 		fe_gl::BindFramebuffer( GL_FRAMEBUFFER, 0 );
 
@@ -1126,6 +1141,7 @@ void FeRenderTarget::resetGLState( int width, int height )
 		fe_gl::ActiveTexture( GL_TEXTURE0 );
 	}
 	glBindTexture( GL_TEXTURE_2D, 0 );
+	while ( glGetError() != GL_NO_ERROR ) {}
 }
 
 void FeRenderTarget::resetGLBindings()
@@ -1144,6 +1160,7 @@ void FeRenderTarget::resetGLBindings()
 		fe_gl::ActiveTexture( GL_TEXTURE0 );
 	}
 	glBindTexture( GL_TEXTURE_2D, 0 );
+	while ( glGetError() != GL_NO_ERROR ) {}
 }
 
 bool FeRenderTarget::setActive( bool active )
@@ -1175,6 +1192,8 @@ void FeRenderTarget::draw( const FeVertex *vertices,
 {
 	if ( !vertices || vertexCount == 0 )
 		return;
+
+	while ( glGetError() != GL_NO_ERROR ) {}
 
 	setActive( true );
 	ensureResources();
