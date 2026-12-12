@@ -1042,7 +1042,10 @@ void FeRenderTarget::ensureResources()
 	if ( !m_vao && fe_gl::GenVertexArrays )
 		fe_gl::GenVertexArrays( 1, &m_vao );
 	if ( !m_vbo && fe_gl::GenBuffers )
+	{
 		fe_gl::GenBuffers( 1, &m_vbo );
+		m_vboCapacity = 0;
+	}
 }
 
 void FeRenderTarget::destroyResources()
@@ -1239,20 +1242,13 @@ void FeRenderTarget::draw( const FeVertex *vertices,
 		return;
 	shader->bind( mvp, texMatrix, states.texture );
 
-	// Stream vertices into VBO
+	// Stream vertices into VBO (reallocate with glBufferData to orphan previous storage and avoid capacity desync)
 	fe_gl::BindVertexArray( m_vao );
 	fe_gl::BindBuffer( GL_ARRAY_BUFFER, m_vbo );
 
 	const size_t neededBytes = vertexCount * sizeof( FeVertex );
-	if ( neededBytes > m_vboCapacity )
-	{
-		fe_gl::BufferData( GL_ARRAY_BUFFER, static_cast<GLsizeiptr>( neededBytes ), vertices, GL_STREAM_DRAW );
-		m_vboCapacity = neededBytes;
-	}
-	else
-	{
-		fe_gl::BufferSubData( GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>( neededBytes ), vertices );
-	}
+	fe_gl::BufferData( GL_ARRAY_BUFFER, static_cast<GLsizeiptr>( neededBytes ), vertices, GL_STREAM_DRAW );
+	m_vboCapacity = neededBytes;
 
 	fe_gl::EnableVertexAttribArray( 0 );
 	fe_gl::VertexAttribPointer( 0, 2, GL_FLOAT, GL_FALSE, sizeof( FeVertex ),
