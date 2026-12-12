@@ -492,6 +492,7 @@ void FeWindow::restore_after_launch()
 	{
 		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED )
 		{
+			m_is_open = false;
 			FeEvent ev;
 			ev.type = FeEvent::Closed;
 			m_pending_events.push_back( ev );
@@ -685,6 +686,9 @@ bool FeWindow::run()
 			else
 				fe_sleep( fe_milliseconds( 25 ) );
 		}
+
+		if ( !isOpen() )
+			return false;
 	}
 
 	if ( m_fes.update_stats( 1, timer.getElapsedTime().asSeconds() ) )
@@ -723,6 +727,9 @@ bool FeWindow::run()
 		if ( ev.type == FeEvent::Closed )
 			return false;
 	}
+
+	if ( !isOpen() )
+		return false;
 
 	FeDebug() << "Resuming frontend after game launch" << std::endl;
 
@@ -877,6 +884,7 @@ void FeWindow::pump_sdl_events()
 		case SDL_EVENT_QUIT:
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 			{
+				m_is_open = false;
 				FeEvent ev;
 				ev.type = FeEvent::Closed;
 				m_pending_events.push_back( ev );

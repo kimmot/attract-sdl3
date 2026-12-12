@@ -586,6 +586,9 @@ int FeOverlay::tags_dialog()
 		list.size() - 1,
 		FeInputMap::ToggleTags );
 
+	if ( !m_wnd.isOpen() )
+		return -1;
+
 	if ( sel == (int)tags_list.size() )
 	{
 		std::string title;
@@ -1157,7 +1160,7 @@ int FeOverlay::display_config_dialog(
 	//
 	// Event loop processing
 	//
-	while ( true )
+	while ( m_wnd.isOpen() )
 	{
 		FeEventLoopCtx c( draw_list, ctx.curr_sel, ctx.exit_sel, ctx.left_list.size() - 1 );
 
@@ -1172,6 +1175,9 @@ int FeOverlay::display_config_dialog(
 			sdialog.setCustomText( ctx.curr_sel, ctx.left_list );
 			vdialog.setCustomText( ctx.curr_sel, ctx.right_list );
 		}
+
+		if ( !m_wnd.isOpen() )
+			return -1;
 
 		//
 		// User selected something, process it
@@ -1189,7 +1195,14 @@ int FeOverlay::display_config_dialog(
 
 		FeBaseConfigMenu *sm( NULL );
 		if ( m->on_option_select( ctx, sm ) == false )
+		{
+			if ( !m_wnd.isOpen() )
+				return -1;
 			continue;
+		}
+
+		if ( !m_wnd.isOpen() )
+			return -1;
 
 		if ( !ctx.help_msg.empty() )
 		{
@@ -1300,9 +1313,12 @@ int FeOverlay::display_config_dialog(
 			tp->setString( ctx.right_list[ctx.curr_sel] );
 			sdialog.setSelColor( m_selColour );
 			vdialog.setEditMode( false, m_textColour );
+
+			if ( !m_wnd.isOpen() )
+				return -1;
 		}
 	}
-	return ctx.curr_sel;
+	return m_wnd.isOpen() ? ctx.curr_sel : -1;
 }
 
 bool FeOverlay::check_for_cancel()
@@ -1331,6 +1347,7 @@ void FeOverlay::init_event_loop( FeEventLoopCtx &ctx )
 
 	FeClock timer;
 	while (( timer.getElapsedTime() < fe_seconds( 6 ) )
+			&& m_wnd.isOpen()
 			&& ( m_feSettings.get_current_state( FeInputMap::Back )
 				|| m_feSettings.get_current_state( FeInputMap::ExitToDesktop )
 				|| m_feSettings.get_current_state( FeInputMap::Select ) ))
@@ -1338,6 +1355,8 @@ void FeOverlay::init_event_loop( FeEventLoopCtx &ctx )
 		FeEvent ev;
 		while (m_wnd.pollEvent(ev))
 		{
+			if ( ev.type == FeEvent::Closed )
+				return;
 		}
 
 		if ( m_fePresent.tick() )
@@ -1525,6 +1544,8 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 			}
 		}
 	}
+	if ( !m_wnd.isOpen() )
+		ctx.sel = -1;
 	return true;
 }
 
@@ -1979,7 +2000,7 @@ bool FeOverlay::edit_loop( std::vector<FeDrawable *> d,
 		}
 
 	}
-	return true;
+	return m_wnd.isOpen();
 }
 
 bool FeOverlay::common_exit()

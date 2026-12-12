@@ -387,6 +387,13 @@ bool FeVM::poll_command( FeInputMap::Command &c, FeEvent &ev, bool &from_ui )
 	}
 	else if ( m_window.pollEvent( ev ) )
 	{
+		if ( ev.type == FeEvent::Closed )
+		{
+			c = m_feSettings->map_input( ev );
+			from_ui = true;
+			return true;
+		}
+
 		int t = m_layoutTimer.getElapsedTime().asMilliseconds();
 
 		// Debounce to stop multiples when triggered by a key combo
@@ -1298,6 +1305,9 @@ void FeVM::on_transition(
 			}
 #endif
 		}
+
+		if ( ( t != EndLayout ) && !m_window.isOpen() )
+			break;
 	}
 }
 

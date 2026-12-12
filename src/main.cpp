@@ -208,7 +208,7 @@ int main(int argc, char *argv[])
 	//
 	bool config_mode = ( feSettings.displays_count() < 1 );
 
-	if ( !config_mode )
+	if ( !config_mode && window.isOpen() && !exit_selected )
 	{
 		// start the intro now
 		if ( !feVM.load_intro() )
@@ -424,6 +424,9 @@ int main(int argc, char *argv[])
 				default:
 					break;
 			}
+
+			if ( exit_selected || !window.isOpen() )
+				break;
 
 			// Test if we need to keep the joystick axis guard up
 			//
@@ -706,6 +709,12 @@ int main(int argc, char *argv[])
 						int sel = feOverlay.common_list_dialog(
 							temp, options, 0, 0 );
 
+						if ( !window.isOpen() )
+						{
+							exit_selected = true;
+							break;
+						}
+
 						std::string emu_name;
 						std::string def_name;
 
@@ -927,6 +936,9 @@ int main(int argc, char *argv[])
 		//
 		// Determine if we have to do anything because a key is being held down
 		//
+		if ( exit_selected || !window.isOpen() )
+			break;
+
 		if ( move_state != FeInputMap::LAST_COMMAND )
 		{
 			bool cont=false;
@@ -1121,11 +1133,11 @@ int main(int argc, char *argv[])
 		soundsys.tick();
 	}
 
+	const bool was_open = window.isOpen();
 	window.on_exit();
 	feVM.on_stop_frontend();
 
-	if ( window.isOpen() )
-		window.close();
+	window.close();
 
 	FeRomListSorter::clear_title_rex();
 
@@ -1137,5 +1149,5 @@ int main(int argc, char *argv[])
 #endif
 
 	FeDebug() << "Attract-Mode ended normally" << std::endl;
-	return ( ( c == FeInputMap::Exit ) ? feSettings.exit_command() : 0 );
+	return ( ( c == FeInputMap::Exit && was_open ) ? feSettings.exit_command() : 0 );
 }
