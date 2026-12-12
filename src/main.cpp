@@ -369,16 +369,11 @@ int main(int argc, char *argv[])
 
 				if ( !exit_selected && window.isOpen() )
 				{
-					// Prime backbuffer with full-black overlay before showing the window
+					// Prime backbuffer with clean black frame before showing the window
 					window.clear();
-					window.draw( feVM );
-					window.draw_fade_overlay( 1.0f );
 					window.display();
 
 					window.show_after_launch();
-
-					if ( !window.run_fade_transition( 1.0f, 0.0f, 350, true ) )
-						exit_selected = true;
 				}
 
 				has_focus=true;
