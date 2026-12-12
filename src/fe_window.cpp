@@ -197,11 +197,23 @@ void FeWindow::initial_create()
 		m_fes.on_joystick_connect();
 	}
 
+	m_pending_events.clear();
+
 	// Tear down any existing window/context if recreating after mode change
 	if ( m_gl_ctx )
 	{
+		if ( m_window )
+			SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+		m_render_target.reset();
+		FeRenderTarget::resetGLState( 0, 0 );
+		if ( m_window )
+			SDL_GL_MakeCurrent( m_window, NULL );
 		SDL_GL_DestroyContext( m_gl_ctx );
 		m_gl_ctx = NULL;
+	}
+	else
+	{
+		m_render_target.reset();
 	}
 	if ( m_window )
 	{
@@ -401,9 +413,47 @@ void FeWindow::initial_create()
 	SDL_HideCursor();
 	m_is_open = true;
 
+	FeRenderTarget::resetGLState( static_cast<int>( wsize.x ), static_cast<int>( wsize.y ) );
+
 	// Clear and swap once immediately to avoid a white flash on startup
+	// and commit the initial Wayland surface so the compositor sends configure events.
 	clear();
 	display();
+
+	// Sync with the windowing system (especially Wayland) and drain initial
+	// configure/resize events so getSize()/getPixelSize() and GL viewport
+	// reflect the actual compositor-assigned dimensions before layouts load.
+	SDL_SyncWindow( m_window );
+	SDL_PumpEvents();
+
+	SDL_Event sdl_ev;
+	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
+	{
+		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED )
+		{
+			m_is_open = false;
+			FeEvent ev;
+			ev.type = FeEvent::Closed;
+			m_pending_events.push_back( ev );
+		}
+	}
+
+	int pw = 0, ph = 0;
+	SDL_GetWindowSizeInPixels( m_window, &pw, &ph );
+	int lw = 0, lh = 0;
+	SDL_GetWindowSize( m_window, &lw, &lh );
+
+	if ( pw > 0 && ph > 0 )
+	{
+		FeRenderTarget::resetGLState( pw, ph );
+		if ( m_render_target )
+		{
+			m_render_target->setSize( FeVector2u( static_cast<unsigned int>( pw ), static_cast<unsigned int>( ph ) ) );
+			const float ortho_w = static_cast<float>( ( lw > 0 ) ? lw : pw );
+			const float ortho_h = static_cast<float>( ( lh > 0 ) ? lh : ph );
+			m_render_target->setOrtho( 0.f, ortho_w, ortho_h, 0.f );
+		}
+	}
 
 #ifdef __APPLE__
 	if ( m_win_mode == FeSettings::Default )
@@ -420,8 +470,10 @@ void FeWindow::initial_create()
 	set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 #endif
 
-	m_fes.init_mouse_capture( static_cast<int>( wsize.x ), static_cast<int>( wsize.y ) );
-	m_rel_mouse_pos = FeVector2i( static_cast<int>( wsize.x ) / 2, static_cast<int>( wsize.y ) / 2 );
+	const int cap_w = ( lw > 0 ) ? lw : static_cast<int>( wsize.x );
+	const int cap_h = ( lh > 0 ) ? lh : static_cast<int>( wsize.y );
+	m_fes.init_mouse_capture( cap_w, cap_h );
+	m_rel_mouse_pos = FeVector2i( cap_w / 2, cap_h / 2 );
 
 	if ( m_fes.test_mouse_reset( 0, 0 ) )
 	{
