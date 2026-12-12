@@ -249,11 +249,13 @@ int main(int argc, char *argv[])
 				// Settings changed, reload
 				//
 				// Recreate window if the window mode changed
-				if ( feSettings.get_window_mode() != old_mode )
+				const bool mode_changed = ( feSettings.get_window_mode() != old_mode );
+				if ( mode_changed )
 				{
-					// Release all GL-backed layout/font resources while the old
-					// GL context is still current, then recreate the window/context
+					// Run EndLayout and release all GL-backed layout/font resources while
+					// the old GL context is still current, then recreate the window/context
 					// before reloading fonts and layout.
+					feVM.on_transition( EndLayout, 0 );
 					feVM.clear();
 					def_font.clear_font();
 					window.on_exit();
@@ -274,7 +276,7 @@ int main(int argc, char *argv[])
 				soundsys.update_volumes();
 				soundsys.play_ambient();
 
-				feVM.load_layout();
+				feVM.load_layout( mode_changed );
 			}
 			feVM.reset_screen_saver();
 			config_mode=false;

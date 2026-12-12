@@ -198,6 +198,7 @@ void FeWindow::initial_create()
 	}
 
 	m_pending_events.clear();
+	m_hidden_for_launch = false;
 
 	// Tear down any existing window/context if recreating after mode change
 	if ( m_gl_ctx )
@@ -215,10 +216,15 @@ void FeWindow::initial_create()
 	{
 		m_render_target.reset();
 	}
+	fe_gl::reset();
 	if ( m_window )
 	{
 		SDL_DestroyWindow( m_window );
 		m_window = NULL;
+
+		SDL_PumpEvents();
+		SDL_Event stale_ev;
+		while ( SDL_PeepEvents( &stale_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 ) {}
 	}
 #ifdef _WIN32
 	if ( m_blackout )
@@ -402,6 +408,7 @@ void FeWindow::initial_create()
 	}
 
 	SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+	fe_gl::init();
 
 #if defined(_WIN32) && !defined(WINDOWS_XP)
 	SDL_GL_SetSwapInterval( m_win_mode == FeSettings::Fullscreen ? 1 : 0 );
@@ -518,10 +525,11 @@ bool FeWindow::sync_window_and_gl( bool notify_resize )
 	SDL_SyncWindow( m_window );
 	SDL_PumpEvents();
 
+	const SDL_WindowID cur_wid = SDL_GetWindowID( m_window );
 	SDL_Event sdl_ev;
 	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
 	{
-		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED )
+		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && sdl_ev.window.windowID == cur_wid )
 		{
 			m_is_open = false;
 			FeEvent ev;
@@ -610,7 +618,9 @@ bool FeWindow::check_quit_requested()
 		return true;
 	}
 
-	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_WINDOW_CLOSE_REQUESTED ) > 0 )
+	const SDL_WindowID cur_wid = SDL_GetWindowID( m_window );
+	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_WINDOW_CLOSE_REQUESTED ) > 0
+		&& sdl_ev.window.windowID == cur_wid )
 	{
 		m_is_open = false;
 		FeEvent ev;
@@ -915,9 +925,15 @@ void FeWindow::close()
 
 	if ( m_gl_ctx )
 	{
+		if ( m_window )
+			SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+		FeRenderTarget::resetGLState( 0, 0 );
+		if ( m_window )
+			SDL_GL_MakeCurrent( m_window, NULL );
 		SDL_GL_DestroyContext( m_gl_ctx );
 		m_gl_ctx = NULL;
 	}
+	fe_gl::reset();
 
 	if ( m_window )
 	{
@@ -1043,6 +1059,7 @@ void FeWindow::pump_sdl_events()
 		{
 		case SDL_EVENT_QUIT:
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
 			{
 				m_is_open = false;
 				FeEvent ev;
@@ -1052,6 +1069,7 @@ void FeWindow::pump_sdl_events()
 			break;
 
 		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
 			{
 				FeEvent ev;
 				ev.type = FeEvent::Resized;
@@ -1062,6 +1080,7 @@ void FeWindow::pump_sdl_events()
 			break;
 
 		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
 			{
 				FeEvent ev;
 				ev.type = FeEvent::GainedFocus;
@@ -1070,6 +1089,7 @@ void FeWindow::pump_sdl_events()
 			break;
 
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
 			{
 				FeEvent ev;
 				ev.type = FeEvent::LostFocus;

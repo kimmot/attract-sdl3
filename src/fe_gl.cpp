@@ -178,6 +178,57 @@ namespace fe_gl
 		return ok;
 	}
 
+	void reset()
+	{
+		g_initialized = false;
+		g_core_profile = false;
+		g_has_fbo = false;
+		g_has_shaders = false;
+
+		GenVertexArrays = nullptr;
+		DeleteVertexArrays = nullptr;
+		BindVertexArray = nullptr;
+		GenBuffers = nullptr;
+		DeleteBuffers = nullptr;
+		BindBuffer = nullptr;
+		BufferData = nullptr;
+		BufferSubData = nullptr;
+		EnableVertexAttribArray = nullptr;
+		DisableVertexAttribArray = nullptr;
+		VertexAttribPointer = nullptr;
+		CreateShader = nullptr;
+		DeleteShader = nullptr;
+		ShaderSource = nullptr;
+		CompileShader = nullptr;
+		GetShaderiv = nullptr;
+		GetShaderInfoLog = nullptr;
+		CreateProgram = nullptr;
+		DeleteProgram = nullptr;
+		AttachShader = nullptr;
+		LinkProgram = nullptr;
+		GetProgramiv = nullptr;
+		GetProgramInfoLog = nullptr;
+		UseProgram = nullptr;
+		GetUniformLocation = nullptr;
+		GetAttribLocation = nullptr;
+		BindAttribLocation = nullptr;
+		Uniform1i = nullptr;
+		Uniform1f = nullptr;
+		Uniform2f = nullptr;
+		Uniform3f = nullptr;
+		Uniform4f = nullptr;
+		UniformMatrix4fv = nullptr;
+		ActiveTexture = nullptr;
+		GenerateMipmap = nullptr;
+		BlendFuncSeparate = nullptr;
+		BlendEquationSeparate = nullptr;
+		GenFramebuffers = nullptr;
+		DeleteFramebuffers = nullptr;
+		BindFramebuffer = nullptr;
+		FramebufferTexture2D = nullptr;
+		CheckFramebufferStatus = nullptr;
+	}
+
 	bool is_initialized()
 	{
 		return g_initialized;
