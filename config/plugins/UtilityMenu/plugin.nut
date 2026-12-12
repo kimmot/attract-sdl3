@@ -47,6 +47,30 @@ const MAX_OUTPUT_LINES = 40;
 
 fe.load_module( "submenu" );
 
+function get_system_default_font()
+{
+	try {
+		local f = file( FeConfigDirectory + "attract.cfg", "r" );
+		local data = f.readblob( f.len() );
+		f.close();
+		local text = "";
+		for ( local i = 0; i < data.len(); i++ )
+			text += data[i].tochar();
+
+		foreach ( line in split( text, "\n" ) )
+		{
+			line = strip( line );
+			if ( line.len() > 12 && line.slice( 0, 12 ) == "default_font" )
+			{
+				local rest = strip( line.slice( 12 ) );
+				if ( rest.len() > 0 )
+					return rest;
+			}
+		}
+	} catch ( e ) {}
+	return "";
+}
+
 class AnyCommandOutput extends SubMenu
 {
 	m_t = "";
@@ -55,6 +79,9 @@ class AnyCommandOutput extends SubMenu
 	{
 		base.constructor();
 		m_t = fe.add_text( "", 0, 0, fe.layout.width, fe.layout.height );
+		local sys_font = get_system_default_font();
+		if ( sys_font != "" )
+		   m_t.font = sys_font;
 		m_t.charsize=fe.layout.height / MAX_OUTPUT_LINES;
 		m_t.align=Align.Left;
 		m_t.word_wrap=true;

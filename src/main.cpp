@@ -180,6 +180,7 @@ int main(int argc, char *argv[])
 		// Font may change depending on the language selected
 		feSettings.get_default_font_file( def_font_path, def_font_file );
 		def_font.set_font( def_font_path, def_font_file );
+		feVM.load_system_default_font();
 
 		if ( !exit_selected )
 		{
@@ -249,6 +250,7 @@ int main(int argc, char *argv[])
 				//
 				if ( feSettings.get_default_font_file( def_font_path, def_font_file ) )
 					def_font.set_font( def_font_path, def_font_file );
+				feVM.load_system_default_font();
 
 				feSettings.set_display(
 					feSettings.get_current_display_index() );

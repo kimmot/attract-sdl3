@@ -246,7 +246,7 @@ void FeOverlay::splash_message( const std::string &msg,
 	bg.setOutlineThickness( -2 );
 
 	FeTextPrimative message(
-		m_fePresent.get_font(),
+		m_fePresent.get_system_default_font(),
 		m_textColour,
 		FeColor::Transparent,
 		char_size );
@@ -262,7 +262,7 @@ void FeOverlay::splash_message( const std::string &msg,
 	message.setString( msg_str );
 
 	FeTextPrimative extra(
-		m_fePresent.get_font(),
+		m_fePresent.get_system_default_font(),
 		m_textColour,
 		FeColor::Transparent,
 		char_size/2 );
@@ -382,7 +382,7 @@ int FeOverlay::common_list_dialog(
 		bg.setOutlineThickness( -2 );
 		draw_list.push_back( &bg );
 
-		FeTextPrimative heading( m_fePresent.get_font(), m_selColour,
+		FeTextPrimative heading( m_fePresent.get_system_default_font(), m_selColour,
 			FeColor::Transparent, char_size );
 		heading.setSize( size.x, size.y / 8 );
 		heading.setOutlineColor( m_textColour );
@@ -393,7 +393,7 @@ int FeOverlay::common_list_dialog(
 
 		FePresentableParent temp;
 		FeListBox dialog( temp,
-			m_fePresent.get_font(),
+			m_fePresent.get_system_default_font(),
 			m_textColour,
 			FeColor::Transparent,
 			m_selColour,
@@ -490,7 +490,7 @@ int FeOverlay::languages_dialog()
 	bg.setOutlineThickness( -2 );
 	draw_list.push_back( &bg );
 
-	FeTextPrimative heading( m_fePresent.get_font(), m_selColour, FeColor::Transparent, char_size );
+	FeTextPrimative heading( m_fePresent.get_system_default_font(), m_selColour, FeColor::Transparent, char_size );
 	heading.setSize( size.x, size.y / 8 );
 	heading.setOutlineColor( m_textColour );
 	heading.setOutlineThickness( -2 );
@@ -501,7 +501,7 @@ int FeOverlay::languages_dialog()
 
 	FePresentableParent temp;
 	FeListBox dialog( temp,
-		m_fePresent.get_font(),
+		m_fePresent.get_system_default_font(),
 		m_textColour,
 		FeColor::Transparent,
 		m_selColour,
@@ -693,7 +693,7 @@ int FeOverlay::common_basic_dialog(
 		bg.setOutlineThickness( -2 );
 
 		FeTextPrimative message(
-			m_fePresent.get_font(),
+			m_fePresent.get_system_default_font(),
 			m_textColour,
 			FeColor::Transparent,
 			char_size );
@@ -702,7 +702,7 @@ int FeOverlay::common_basic_dialog(
 
 		FePresentableParent temp;
 		FeListBox dialog( temp,
-			m_fePresent.get_font(),
+			m_fePresent.get_system_default_font(),
 			m_textColour,
 			FeColor::Transparent,
 			m_selColour,
@@ -752,11 +752,11 @@ bool FeOverlay::edit_dialog(
 	int char_size;
 	get_common( size, text_scale, char_size );
 
-	FeTextPrimative message( m_fePresent.get_font(), m_textColour,
+	FeTextPrimative message( m_fePresent.get_system_default_font(), m_textColour,
 		m_bgColour, char_size );
 	message.setWordWrap( true );
 
-	FeTextPrimative tp( m_fePresent.get_font(), m_textColour,
+	FeTextPrimative tp( m_fePresent.get_system_default_font(), m_textColour,
 		m_bgColour, char_size );
 
 	float slice = size.y / 3;
@@ -799,7 +799,7 @@ void FeOverlay::input_map_dialog(
 	int char_size;
 	get_common( s, text_scale, char_size );
 
-	FeTextPrimative message( m_fePresent.get_font(), m_textColour,
+	FeTextPrimative message( m_fePresent.get_system_default_font(), m_textColour,
 		m_bgColour, char_size );
 	message.setWordWrap( true );
 	message.setTextScale( text_scale );
@@ -1055,7 +1055,7 @@ int FeOverlay::display_config_dialog(
 	int char_size;
 	get_common( size, text_scale, char_size );
 
-	const FeFont *font = m_fePresent.get_default_font();
+	const FeFont *font = m_fePresent.get_system_default_font();
 	std::vector<FeDrawable *> draw_list;
 	float slice = size.y / 8;
 

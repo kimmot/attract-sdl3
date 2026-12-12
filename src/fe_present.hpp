@@ -121,6 +121,8 @@ protected:
 
 	const FeFontContainer *m_currentFont;
 	FeFontContainer &m_defaultFont;
+	FeFontContainer m_systemDefaultFont;
+	std::string m_systemDefaultFontPath;
 	std::string m_layoutFontName;
 
 	FeClock m_layoutTimer;
@@ -234,8 +236,10 @@ public:
 	void set_page_size( int );
 
 	const FeTransform &get_transform() const;
-	const FeFont *get_font() const; // get the current font (used by overlay)
-	const FeFont *get_default_font() const; // get the default font (used by config overlay)
+	const FeFont *get_font() const; // get the current font (used by layout)
+	const FeFont *get_default_font() const; // get the default font
+	const FeFont *get_system_default_font() const; // get the system default font (used by overlay)
+	void load_system_default_font();
 
 	float get_layout_scale_x() const;
 	float get_layout_scale_y() const;

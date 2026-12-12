@@ -154,6 +154,7 @@ FePresent::FePresent( FeSettings *fesettings, FeFontContainer &defaultfont, FeWi
 	m_overlay_lb( NULL )
 {
 	m_layoutFontName = m_feSettings->get_info( FeSettings::DefaultFont );
+	load_system_default_font();
 	init_monitors();
 }
 
@@ -267,6 +268,7 @@ void FePresent::clear()
 	m_transform = FeTransform();
 	m_currentFont = &m_defaultFont;
 	m_defaultFont.clear_font();
+	m_systemDefaultFont.clear_font();
 	m_layoutFontName = m_feSettings->get_info( FeSettings::DefaultFont );
 	m_user_page_size = -1;
 	m_preserve_aspect = false;
@@ -1002,6 +1004,7 @@ void FePresent::on_window_resized( int width, int height )
 bool FePresent::load_intro()
 {
 	clear();
+	load_system_default_font();
 	m_baseRotation = FeSettings::RotateNone;
 	set_transforms();
 	m_feSettings->set_present_state( FeSettings::Intro_Showing );
@@ -1019,6 +1022,7 @@ void FePresent::load_screensaver()
 {
 	on_transition( EndLayout, FromToScreenSaver );
 	clear();
+	load_system_default_font();
 	set_transforms();
 	m_feSettings->set_present_state( FeSettings::ScreenSaver_Showing );
 
@@ -1046,6 +1050,7 @@ void FePresent::load_layout( bool initial_load, bool suppress_transition )
 		var = FromToFrontend;
 
 	clear();
+	load_system_default_font();
 	m_baseRotation = FeSettings::RotateNone;
 
 	set_transforms();
@@ -1262,6 +1267,30 @@ const FeFont *FePresent::get_font() const
 const FeFont *FePresent::get_default_font() const
 {
 	return &(m_defaultFont.get_font());
+}
+
+void FePresent::load_system_default_font()
+{
+	if ( !m_feSettings )
+		return;
+
+	std::string fpath, ffile;
+	if ( m_feSettings->get_default_font_file( fpath, ffile ) && !ffile.empty() )
+	{
+		if ( ( fpath != m_systemDefaultFontPath ) || ( ffile != m_systemDefaultFont.get_name() ) )
+		{
+			m_systemDefaultFontPath = fpath;
+			m_systemDefaultFont.set_font( fpath, ffile );
+		}
+	}
+}
+
+const FeFont *FePresent::get_system_default_font() const
+{
+	if ( m_systemDefaultFont.get_name().empty() )
+		return get_default_font();
+
+	return &(m_systemDefaultFont.get_font());
 }
 
 void FePresent::toggle_rotate( FeSettings::RotationState r )
