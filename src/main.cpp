@@ -340,10 +340,20 @@ int main(int argc, char *argv[])
 				soundsys.release_audio( true );
 				feVM.pre_run();
 
-				// window.run() returns true if our window has been closed while
+				// window.run() returns false if our window has been closed while
 				// the other program was running
 				if ( !window.run() )
 					exit_selected = true;
+
+				if ( !exit_selected && window.isOpen() )
+				{
+					// Prime backbuffer with a clean black frame before showing/raising
+					// the window, then sync Wayland/SDL configure events and reset GL state.
+					window.clear();
+					window.display();
+
+					window.show_after_launch();
+				}
 
 				feVM.post_run();
 				soundsys.release_audio( false );
@@ -357,7 +367,8 @@ int main(int argc, char *argv[])
 
 				if ( !exit_selected && window.isOpen() )
 				{
-					// Warm up layout and video ticks while window remains hidden
+					// Warm up layout, video ticks, and offscreen surfaces after window
+					// dimensions and GL state have been synced and restored.
 					for ( int i = 0; i < 2; ++i )
 					{
 						if ( window.check_quit_requested() )
@@ -370,15 +381,6 @@ int main(int argc, char *argv[])
 						feVM.redraw_surfaces();
 						soundsys.tick();
 					}
-				}
-
-				if ( !exit_selected && window.isOpen() )
-				{
-					// Prime backbuffer with clean black frame before showing the window
-					window.clear();
-					window.display();
-
-					window.show_after_launch();
 				}
 
 				has_focus=true;
@@ -428,8 +430,16 @@ int main(int argc, char *argv[])
 					break;
 
 				case FeEvent::GainedFocus:
-				case FeEvent::Resized:
 					redraw = true;
+					break;
+
+				case FeEvent::Resized:
+					{
+						FeVector2u log = window.getSize();
+						if ( log.x > 0 && log.y > 0 )
+							feVM.on_window_resized( static_cast<int>( log.x ), static_cast<int>( log.y ) );
+						redraw = true;
+					}
 					break;
 
 

@@ -420,46 +420,14 @@ void FeWindow::initial_create()
 	clear();
 	display();
 
-	// Sync with the windowing system (especially Wayland) and drain initial
-	// configure/resize events so getSize()/getPixelSize() and GL viewport
-	// reflect the actual compositor-assigned dimensions before layouts load.
-	SDL_SyncWindow( m_window );
-	SDL_PumpEvents();
-
-	SDL_Event sdl_ev;
-	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
-	{
-		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED )
-		{
-			m_is_open = false;
-			FeEvent ev;
-			ev.type = FeEvent::Closed;
-			m_pending_events.push_back( ev );
-		}
-	}
-
-	int pw = 0, ph = 0;
-	SDL_GetWindowSizeInPixels( m_window, &pw, &ph );
-	int lw = 0, lh = 0;
-	SDL_GetWindowSize( m_window, &lw, &lh );
-
-	if ( pw > 0 && ph > 0 )
-	{
-		FeRenderTarget::resetGLState( pw, ph );
-		if ( m_render_target )
-		{
-			m_render_target->setSize( FeVector2u( static_cast<unsigned int>( pw ), static_cast<unsigned int>( ph ) ) );
-			const float ortho_w = static_cast<float>( ( lw > 0 ) ? lw : pw );
-			const float ortho_h = static_cast<float>( ( lh > 0 ) ? lh : ph );
-			m_render_target->setOrtho( 0.f, ortho_w, ortho_h, 0.f );
-		}
-	}
+	sync_window_and_gl( false );
 
 #ifdef __APPLE__
 	if ( m_win_mode == FeSettings::Default )
 		osx_hide_menu_bar();
 #endif
 
+	FeVector2u log_size = getSize();
 	FeVector2u actual = getPixelSize();
 	FeDebug() << "Created Attract-Mode Window (" << ( SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "unknown" )
 		<< "): " << wsize.x << "x" << wsize.y << " @ "
@@ -470,8 +438,8 @@ void FeWindow::initial_create()
 	set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 #endif
 
-	const int cap_w = ( lw > 0 ) ? lw : static_cast<int>( wsize.x );
-	const int cap_h = ( lh > 0 ) ? lh : static_cast<int>( wsize.y );
+	const int cap_w = ( log_size.x > 0 ) ? static_cast<int>( log_size.x ) : static_cast<int>( wsize.x );
+	const int cap_h = ( log_size.y > 0 ) ? static_cast<int>( log_size.y ) : static_cast<int>( wsize.y );
 	m_fes.init_mouse_capture( cap_w, cap_h );
 	m_rel_mouse_pos = FeVector2i( cap_w / 2, cap_h / 2 );
 
@@ -528,14 +496,28 @@ public:
 	}
 };
 
-void FeWindow::restore_after_launch()
+bool FeWindow::sync_window_and_gl( bool notify_resize )
 {
 	if ( !m_window )
-		return;
+		return false;
 
+	if ( m_gl_ctx )
+	{
+		SDL_GL_MakeCurrent( m_window, m_gl_ctx );
+#if defined(_WIN32) && !defined(WINDOWS_XP)
+		SDL_GL_SetSwapInterval( m_win_mode == FeSettings::Fullscreen ? 1 : 0 );
+#else
+		if ( !SDL_GL_SetSwapInterval( 1 ) )
+			SDL_GL_SetSwapInterval( 0 );
+#endif
+	}
+
+	// Sync with the windowing system (especially Wayland) and drain transient
+	// configure/resize events so getSize()/getPixelSize() and GL viewport
+	// reflect the actual compositor-assigned dimensions before rendering.
+	SDL_SyncWindow( m_window );
 	SDL_PumpEvents();
 
-	// Drain transient window events delivered while the launched program was running
 	SDL_Event sdl_ev;
 	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
 	{
@@ -554,16 +536,8 @@ void FeWindow::restore_after_launch()
 	int lw = 0, lh = 0;
 	SDL_GetWindowSize( m_window, &lw, &lh );
 
-	const FeVector2u prev_size = m_render_target ? m_render_target->getSize() : FeVector2u( 0, 0 );
-
 	if ( m_gl_ctx )
-	{
-		SDL_GL_MakeCurrent( m_window, m_gl_ctx );
-		if ( !SDL_GL_SetSwapInterval( 1 ) )
-			SDL_GL_SetSwapInterval( 0 );
-
 		FeRenderTarget::resetGLState( w, h );
-	}
 
 	if ( ( w > 0 ) && ( h > 0 ) )
 	{
@@ -576,12 +550,18 @@ void FeWindow::restore_after_launch()
 		m_render_target->setOrtho( 0.f, ortho_w, ortho_h, 0.f );
 	}
 
-	if ( ( w > 0 ) && ( h > 0 )
-		&& ( prev_size.x != static_cast<unsigned int>( w ) || prev_size.y != static_cast<unsigned int>( h ) ) )
+	if ( notify_resize && ( w > 0 ) && ( h > 0 ) )
 	{
 		if ( FePresent *fep = FePresent::script_get_fep() )
 			fep->on_window_resized( ( lw > 0 ) ? lw : w, ( lh > 0 ) ? lh : h );
 	}
+
+	return isOpen();
+}
+
+void FeWindow::restore_after_launch()
+{
+	sync_window_and_gl( true );
 }
 
 void FeWindow::show_after_launch()
@@ -596,7 +576,7 @@ void FeWindow::show_after_launch()
 		SDL_RestoreWindow( m_window );
 	}
 	SDL_RaiseWindow( m_window );
-	SDL_PumpEvents();
+	sync_window_and_gl( true );
 #elif defined(_WIN32)
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
@@ -607,6 +587,9 @@ void FeWindow::show_after_launch()
 	{
 		set_win32_foreground_window( get_sdl_hwnd( m_window ), HWND_TOP );
 	}
+	sync_window_and_gl( true );
+#else
+	sync_window_and_gl( true );
 #endif
 	m_hidden_for_launch = false;
 }
@@ -861,13 +844,6 @@ bool FeWindow::run()
 			return false;
 	}
 
-	if ( m_fes.update_stats( 1, timer.getElapsedTime().asSeconds() ) )
-	{
-		FePresent *fep = FePresent::script_get_fep();
-		if ( fep )
-			fep->update_to_new_list();
-	}
-
 #if defined(__linux__)
 	restore_after_launch();
 #elif defined(__APPLE__)
@@ -882,6 +858,13 @@ bool FeWindow::run()
 		}
 	}
 #endif
+
+	if ( m_fes.update_stats( 1, timer.getElapsedTime().asSeconds() ) )
+	{
+		FePresent *fep = FePresent::script_get_fep();
+		if ( fep )
+			fep->update_to_new_list();
+	}
 
 	if ( m_fes.get_info_bool( FeSettings::MoveMouseOnLaunch ) )
 		setMousePosition( reset_pos );
@@ -962,6 +945,17 @@ void FeWindow::clear()
 	{
 		if ( !m_render_target )
 			m_render_target = std::make_unique<FeWindowRenderTarget>();
+
+		FeVector2u px = getPixelSize();
+		FeVector2u log = getSize();
+		if ( px.x > 0 && px.y > 0 )
+		{
+			m_render_target->setSize( px );
+			m_render_target->setOrtho( 0.f,
+				static_cast<float>( ( log.x > 0 ) ? log.x : px.x ),
+				static_cast<float>( ( log.y > 0 ) ? log.y : px.y ), 0.f );
+		}
+
 		m_render_target->setActive( true );
 		glClearColor( 0.f, 0.f, 0.f, 1.f );
 		glClear( GL_COLOR_BUFFER_BIT );

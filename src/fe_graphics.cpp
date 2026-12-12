@@ -1120,6 +1120,7 @@ void FeRenderTarget::resetGLState( int width, int height )
 	if ( width > 0 && height > 0 )
 		glViewport( 0, 0, static_cast<GLsizei>( width ), static_cast<GLsizei>( height ) );
 
+	glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
 	glDisable( GL_SCISSOR_TEST );
 	glDisable( GL_DEPTH_TEST );
 	glDisable( GL_CULL_FACE );
@@ -1139,8 +1140,11 @@ void FeRenderTarget::resetGLState( int width, int height )
 
 	if ( fe_gl::ActiveTexture )
 	{
-		fe_gl::ActiveTexture( GL_TEXTURE1 );
-		glBindTexture( GL_TEXTURE_2D, 0 );
+		for ( int unit = 3; unit >= 1; --unit )
+		{
+			fe_gl::ActiveTexture( GL_TEXTURE0 + static_cast<GLenum>( unit ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
 		fe_gl::ActiveTexture( GL_TEXTURE0 );
 	}
 	glBindTexture( GL_TEXTURE_2D, 0 );

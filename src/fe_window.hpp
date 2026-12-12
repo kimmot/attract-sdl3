@@ -60,6 +60,7 @@ private:
 	std::unique_ptr<FeRenderTarget> m_render_target;
 
 	void pump_sdl_events();
+	bool sync_window_and_gl( bool notify_resize );
 
 public:
 	FeWindow( FeSettings &fes );
