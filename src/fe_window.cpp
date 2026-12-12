@@ -184,6 +184,7 @@ void FeWindow::initial_create()
 		SDL_SetHint( SDL_HINT_APP_NAME, "Attract-Mode" );
 		SDL_SetHint( SDL_HINT_TOUCH_MOUSE_EVENTS, "0" );
 		SDL_SetHint( SDL_HINT_MOUSE_TOUCH_EVENTS, "0" );
+		SDL_SetHint( SDL_HINT_NO_SIGNAL_HANDLERS, "1" );
 
 		if ( !SDL_Init( SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD ) )
 		{
