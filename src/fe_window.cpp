@@ -43,6 +43,12 @@
 #include "fe_util_osx.hpp"
 #endif
 
+#if defined(__linux__) && defined(USE_WAYLAND_CLIENT)
+#include <cerrno>
+#include <poll.h>
+#include <wayland-client-core.h>
+#endif
+
 #include <algorithm>
 #include <cstring>
 #include <iostream>
@@ -168,8 +174,16 @@ FeWindow::~FeWindow()
 
 void FeWindow::display()
 {
-	if ( m_window )
+	if ( m_window && m_is_open )
+	{
+		if ( is_wayland_disconnected() )
+		{
+			FeDebug() << "Wayland display disconnected; closing window" << std::endl;
+			mark_closed();
+			return;
+		}
 		SDL_GL_SwapWindow( m_window );
+	}
 
 #if defined(_WIN32) && !defined(WINDOWS_XP)
 	if ( m_win_mode != FeSettings::Fullscreen )
@@ -529,13 +543,17 @@ bool FeWindow::sync_window_and_gl( bool notify_resize )
 	SDL_Event sdl_ev;
 	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
 	{
-		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && sdl_ev.window.windowID == cur_wid )
+		if ( ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || sdl_ev.type == SDL_EVENT_WINDOW_DESTROYED )
+			&& sdl_ev.window.windowID == cur_wid )
 		{
-			m_is_open = false;
-			FeEvent ev;
-			ev.type = FeEvent::Closed;
-			m_pending_events.push_back( ev );
+			mark_closed();
 		}
+	}
+
+	if ( m_is_open && is_wayland_disconnected() )
+	{
+		FeDebug() << "Wayland display disconnected; closing window" << std::endl;
+		mark_closed();
 	}
 
 	int w = 0, h = 0;
@@ -608,13 +626,17 @@ bool FeWindow::check_quit_requested()
 		return true;
 
 	SDL_PumpEvents();
+	if ( is_wayland_disconnected() )
+	{
+		FeDebug() << "Wayland display disconnected; closing window" << std::endl;
+		mark_closed();
+		return true;
+	}
+
 	SDL_Event sdl_ev;
 	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_QUIT, SDL_EVENT_QUIT ) > 0 )
 	{
-		m_is_open = false;
-		FeEvent ev;
-		ev.type = FeEvent::Closed;
-		m_pending_events.push_back( ev );
+		mark_closed();
 		return true;
 	}
 
@@ -622,10 +644,14 @@ bool FeWindow::check_quit_requested()
 	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_CLOSE_REQUESTED, SDL_EVENT_WINDOW_CLOSE_REQUESTED ) > 0
 		&& sdl_ev.window.windowID == cur_wid )
 	{
-		m_is_open = false;
-		FeEvent ev;
-		ev.type = FeEvent::Closed;
-		m_pending_events.push_back( ev );
+		mark_closed();
+		return true;
+	}
+
+	if ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_DESTROYED, SDL_EVENT_WINDOW_DESTROYED ) > 0
+		&& sdl_ev.window.windowID == cur_wid )
+	{
+		mark_closed();
 		return true;
 	}
 
@@ -1054,6 +1080,52 @@ void FeWindow::stopTextInput()
 		SDL_StopTextInput( m_window );
 }
 
+void FeWindow::mark_closed()
+{
+	m_is_open = false;
+	FeEvent ev;
+	ev.type = FeEvent::Closed;
+	m_pending_events.push_back( ev );
+}
+
+bool FeWindow::is_wayland_disconnected() const
+{
+#if defined(__linux__) && defined(USE_WAYLAND_CLIENT)
+	if ( !m_window || !is_wayland_video_driver() )
+		return false;
+
+	struct wl_display *display = static_cast<struct wl_display *>(
+		SDL_GetPointerProperty(
+			SDL_GetWindowProperties( m_window ),
+			SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER,
+			NULL ) );
+	if ( !display )
+		return false;
+
+	if ( wl_display_get_error( display ) != 0 )
+		return true;
+
+	const int fd = wl_display_get_fd( display );
+	if ( fd >= 0 )
+	{
+		struct pollfd pfd;
+		pfd.fd = fd;
+		pfd.events = 0;
+		pfd.revents = 0;
+		int ret = 0;
+		do
+		{
+			ret = poll( &pfd, 1, 0 );
+		}
+		while ( ret < 0 && errno == EINTR );
+
+		if ( ret < 0 || ( pfd.revents & ( POLLHUP | POLLERR | POLLNVAL ) ) != 0 )
+			return true;
+	}
+#endif
+	return false;
+}
+
 void FeWindow::pump_sdl_events()
 {
 	SDL_Event sdl_ev;
@@ -1062,22 +1134,13 @@ void FeWindow::pump_sdl_events()
 		switch ( sdl_ev.type )
 		{
 		case SDL_EVENT_QUIT:
-			m_is_open = false;
-			{
-				FeEvent ev;
-				ev.type = FeEvent::Closed;
-				m_pending_events.push_back( ev );
-			}
+			mark_closed();
 			break;
 
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+		case SDL_EVENT_WINDOW_DESTROYED:
 			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
-			{
-				m_is_open = false;
-				FeEvent ev;
-				ev.type = FeEvent::Closed;
-				m_pending_events.push_back( ev );
-			}
+				mark_closed();
 			break;
 
 		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -1287,6 +1350,12 @@ void FeWindow::pump_sdl_events()
 		default:
 			break;
 		}
+	}
+
+	if ( m_is_open && is_wayland_disconnected() )
+	{
+		FeDebug() << "Wayland display disconnected; closing window" << std::endl;
+		mark_closed();
 	}
 }
 

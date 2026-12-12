@@ -297,6 +297,13 @@ else
  endif
 endif
 
+ifeq ($(UNAME_S),Linux)
+ ifeq ($(shell $(PKG_CONFIG) --exists wayland-client && echo "1" || echo "0"), 1)
+  TEMP_LIBS += wayland-client
+  FE_FLAGS += -DUSE_WAYLAND_CLIENT
+ endif
+endif
+
 ifeq ($(USE_MMAL),1)
  FE_FLAGS += -DUSE_MMAL
 endif
