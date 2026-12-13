@@ -861,7 +861,8 @@ run_program_options_class::run_program_options_class()
 	wait_cb( NULL ),
 	launch_opaque( NULL ),
 	running_pid( 0 ),
-	running_wnd( NULL )
+	running_wnd( NULL ),
+	exit_code( 0 )
 {
 }
 
@@ -943,6 +944,12 @@ void windows_wait_process(
 			break;
 		}
 	}
+	if ( opt )
+	{
+		DWORD ec = 0;
+		if ( GetExitCodeProcess( hProcess, &ec ) )
+			opt->exit_code = static_cast<int>( ec );
+	}
 }
 
 #else
@@ -1001,7 +1008,13 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 					}
 
 					// reap
-					waitpid( pid, &status, 0 );
+					if ( waitpid( pid, &status, 0 ) > 0 )
+					{
+						if ( WIFEXITED( status ) )
+							opt->exit_code = WEXITSTATUS( status );
+						else if ( WIFSIGNALED( status ) )
+							opt->exit_code = 128 + WTERMSIG( status );
+					}
 				}
 
 				break; // leave do/while loop
@@ -1022,6 +1035,13 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 			if ( w < 0 )
 				FeLog() << " ! error returned by wait_pid(): "
 					<< strerror( errno ) << std::endl;
+			else if ( w > 0 )
+			{
+				if ( WIFEXITED( status ) )
+					opt->exit_code = WEXITSTATUS( status );
+				else if ( WIFSIGNALED( status ) )
+					opt->exit_code = 128 + WTERMSIG( status );
+			}
 
 			break; // leave do/while loop
 		}

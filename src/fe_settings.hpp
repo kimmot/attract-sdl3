@@ -30,6 +30,7 @@
 #include "fe_util.hpp"
 #include "scraper_base.hpp"
 #include "path_cache.hpp"
+#include "fe_stats_db.hpp"
 #include <deque>
 
 #if defined(USE_GLES)
@@ -244,6 +245,7 @@ private:
 	bool m_power_saving;
 	bool m_loaded_game_extras;
 	enum FePresentState m_present_state;
+	FeStatsDB m_stats_db;
 
 	FeSettings( const FeSettings & );
 	FeSettings &operator=( const FeSettings & );
@@ -295,6 +297,7 @@ private:
 
 public:
 	FeSettings( const std::string &config_dir );
+	~FeSettings();
 
 	void load();
 	void save_state();
@@ -534,6 +537,12 @@ public:
 
 	// Returns true if the stats update may have altered the current filters
 	bool update_stats( int count_incr, int time_incr );
+
+	int64_t resolve_current_game_id();
+	void log_stats_event( int64_t game_id,
+		const std::string &event_type,
+		int duration = 0,
+		int exit_code = 0 );
 
 	//
 	// The frontend maintains extra per game settings/extra info

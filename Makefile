@@ -145,6 +145,7 @@ _DEP =\
 	scraper_base.hpp \
 	scraper_xml.hpp \
 	fe_settings.hpp \
+	fe_stats_db.hpp \
 	fe_config.hpp \
 	fe_presentable.hpp \
 	fe_present.hpp \
@@ -178,6 +179,7 @@ _OBJ =\
 	fe_input.o \
 	fe_romlist.o \
 	fe_settings.o \
+	fe_stats_db.o \
 	scraper_base.o \
 	scraper_xml.o \
 	scraper_general.o \
@@ -223,11 +225,11 @@ endif
 # Core SDL3 + FreeType2 dependencies (replaces SFML 2)
 #
 ifeq ($(WINDOWS_STATIC),1)
- LIBS += $(shell $(PKG_CONFIG) --static --libs sdl3 freetype2)
- CPPFLAGS += $(shell $(PKG_CONFIG) --static --cflags sdl3 freetype2)
+ LIBS += $(shell $(PKG_CONFIG) --static --libs sdl3 freetype2 sqlite3)
+ CPPFLAGS += $(shell $(PKG_CONFIG) --static --cflags sdl3 freetype2 sqlite3)
  FE_WINDOWS_COMPILE=1
 else
- TEMP_LIBS += sdl3 freetype2
+ TEMP_LIBS += sdl3 freetype2 sqlite3
 endif
 
 ifeq ($(FE_WINDOWS_COMPILE),1)

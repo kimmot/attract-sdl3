@@ -316,6 +316,11 @@ FeSettings::FeSettings( const std::string &config_path )
 		m_config_path += '/';
 }
 
+FeSettings::~FeSettings()
+{
+	m_stats_db.close();
+}
+
 void FeSettings::clear()
 {
 	m_current_config_object=NULL;
@@ -382,6 +387,8 @@ void FeSettings::load()
 	//
 	if ( m_menu_prompt.empty() )
 		get_resource( "Displays Menu", m_menu_prompt );
+
+	m_stats_db.init( m_config_path + "attract.db" );
 }
 
 const char *FeSettings::configSettingStrings[] =
@@ -1950,6 +1957,10 @@ bool FeSettings::set_current_fav( bool status )
 	if ( !r )
 		return false;
 
+	FeEmulatorInfo *emu = get_emulator( r->get_info( FeRomInfo::Emulator ) );
+	int64_t game_id = m_stats_db.resolve_game_id( FeStatsDB::make_alias_key( *r, emu ) );
+	m_stats_db.log_event( game_id, get_current_display_title(), status ? "fav_add" : "fav_remove" );
+
 	return m_rl.set_fav( *r, m_displays[m_current_display], status );
 }
 
@@ -2381,6 +2392,31 @@ bool FeSettings::update_stats( int play_count, int play_time )
 	}
 
 	return fixed;
+}
+
+int64_t FeSettings::resolve_current_game_id()
+{
+	if ( m_current_display < 0 )
+		return -1;
+
+	int filter_index = get_current_filter_index();
+	if ( get_filter_size( filter_index ) < 1 )
+		return -1;
+
+	FeRomInfo *rom = get_rom_absolute( filter_index, get_rom_index( filter_index, 0 ) );
+	if ( !rom )
+		return -1;
+
+	FeEmulatorInfo *emu = get_emulator( rom->get_info( FeRomInfo::Emulator ) );
+	return m_stats_db.resolve_game_id( FeStatsDB::make_alias_key( *rom, emu ) );
+}
+
+void FeSettings::log_stats_event( int64_t game_id,
+	const std::string &event_type,
+	int duration,
+	int exit_code )
+{
+	m_stats_db.log_event( game_id, get_current_display_title(), event_type, duration, exit_code );
 }
 
 int FeSettings::exit_command() const

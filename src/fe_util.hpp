@@ -115,8 +115,10 @@ public:
 
 	// [out] "running_pid" - process id of the still running process (if pause hotkey pressed)
 	// [out] "running_wnd" - window handle of the still running process (if pause hotkey pressed)
+	// [out] "exit_code" - exit code of the finished process
 	unsigned int running_pid;
 	void *running_wnd;
+	int exit_code;
 
 	// Default constructor
 	//

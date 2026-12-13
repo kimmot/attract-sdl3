@@ -30,6 +30,7 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
+#include <chrono>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -808,6 +809,10 @@ bool FeWindow::run()
 	}
 #endif
 
+	int64_t stats_game_id = m_fes.resolve_current_game_id();
+	m_fes.log_stats_event( stats_game_id, "launch" );
+	auto stats_start = std::chrono::steady_clock::now();
+
 	if ( have_paused_prog && is_relaunch )
 	{
 		FeLog() << "*** Resuming previously paused program, pid: " << m_running_pid << std::endl;
@@ -878,6 +883,14 @@ bool FeWindow::run()
 
 		if ( !isOpen() )
 			return false;
+	}
+
+	if ( opt.running_pid == 0 )
+	{
+		int duration_sec = static_cast<int>(
+			std::chrono::duration_cast<std::chrono::seconds>(
+				std::chrono::steady_clock::now() - stats_start ).count() );
+		m_fes.log_stats_event( stats_game_id, "exit", duration_sec, opt.exit_code );
 	}
 
 #if defined(__linux__)
