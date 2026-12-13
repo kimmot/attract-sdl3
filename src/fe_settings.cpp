@@ -1959,7 +1959,7 @@ bool FeSettings::set_current_fav( bool status )
 
 	FeEmulatorInfo *emu = get_emulator( r->get_info( FeRomInfo::Emulator ) );
 	int64_t game_id = m_stats_db.resolve_game_id( FeStatsDB::make_alias_key( *r, emu ) );
-	m_stats_db.log_event( game_id, get_current_display_title(), status ? "fav_add" : "fav_remove" );
+	log_stats_event( game_id, status ? "fav_add" : "fav_remove" );
 
 	return m_rl.set_fav( *r, m_displays[m_current_display], status );
 }
@@ -2416,7 +2416,13 @@ void FeSettings::log_stats_event( int64_t game_id,
 	int duration,
 	int exit_code )
 {
-	m_stats_db.log_event( game_id, get_current_display_title(), event_type, duration, exit_code );
+	m_stats_db.log_event(
+		game_id,
+		get_current_display_title(),
+		get_filter_name( get_current_filter_index() ),
+		event_type,
+		duration,
+		exit_code );
 }
 
 int FeSettings::exit_command() const

@@ -51,6 +51,7 @@ namespace
 		"    ts          INTEGER NOT NULL,"
 		"    game_id     INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,"
 		"    display     TEXT,"
+		"    filter      TEXT,"
 		"    event_type  TEXT NOT NULL,"
 		"    duration    INTEGER DEFAULT 0,"
 		"    exit_code   INTEGER DEFAULT 0"
@@ -110,8 +111,8 @@ bool FeStatsDB::prepare_statements()
 	}
 
 	const char *ins_event_sql =
-		"INSERT INTO events (ts, game_id, display, event_type, duration, exit_code) "
-		"VALUES (?1, ?2, ?3, ?4, ?5, ?6);";
+		"INSERT INTO events (ts, game_id, display, filter, event_type, duration, exit_code) "
+		"VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);";
 	if ( sqlite3_prepare_v2( m_db, ins_event_sql, -1, &m_stmt_insert_event, nullptr ) != SQLITE_OK )
 	{
 		FeLog() << "Failed to prepare insert_event statement: " << sqlite3_errmsg( m_db ) << std::endl;
@@ -145,6 +146,37 @@ void FeStatsDB::finalize_statements()
 	}
 }
 
+bool FeStatsDB::migrate_schema()
+{
+	sqlite3_stmt *stmt = nullptr;
+	if ( sqlite3_prepare_v2( m_db, "PRAGMA table_info(events);", -1, &stmt, nullptr ) != SQLITE_OK )
+	{
+		FeLog() << "Failed to inspect events table schema: " << sqlite3_errmsg( m_db ) << std::endl;
+		return false;
+	}
+
+	bool has_filter = false;
+	while ( sqlite3_step( stmt ) == SQLITE_ROW )
+	{
+		const unsigned char *col_name = sqlite3_column_text( stmt, 1 );
+		if ( col_name && std::string( reinterpret_cast<const char *>( col_name ) ) == "filter" )
+		{
+			has_filter = true;
+			break;
+		}
+	}
+	sqlite3_finalize( stmt );
+
+	if ( !has_filter )
+	{
+		FeDebug() << "Migrating stats database: adding 'filter' column to events table" << std::endl;
+		if ( !exec_sql( "ALTER TABLE events ADD COLUMN filter TEXT;" ) )
+			return false;
+	}
+
+	return true;
+}
+
 bool FeStatsDB::init( const std::string &db_path )
 {
 	close();
@@ -166,7 +198,10 @@ bool FeStatsDB::init( const std::string &db_path )
 	// Wait briefly if another process holds a lock
 	sqlite3_busy_timeout( m_db, 1000 );
 
-	if ( !exec_sql( INIT_PRAGMAS_SQL ) || !exec_sql( INIT_SCHEMA_SQL ) || !prepare_statements() )
+	if ( !exec_sql( INIT_PRAGMAS_SQL )
+		|| !exec_sql( INIT_SCHEMA_SQL )
+		|| !migrate_schema()
+		|| !prepare_statements() )
 	{
 		close();
 		return false;
@@ -262,6 +297,7 @@ int64_t FeStatsDB::resolve_game_id( const std::string &alias_key )
 
 void FeStatsDB::log_event( int64_t game_id,
 	const std::string &display,
+	const std::string &filter,
 	const std::string &event_type,
 	int duration,
 	int exit_code )
@@ -276,9 +312,10 @@ void FeStatsDB::log_event( int64_t game_id,
 	sqlite3_bind_int64( m_stmt_insert_event, 1, now );
 	sqlite3_bind_int64( m_stmt_insert_event, 2, game_id );
 	sqlite3_bind_text( m_stmt_insert_event, 3, display.c_str(), static_cast<int>( display.size() ), SQLITE_TRANSIENT );
-	sqlite3_bind_text( m_stmt_insert_event, 4, event_type.c_str(), static_cast<int>( event_type.size() ), SQLITE_TRANSIENT );
-	sqlite3_bind_int( m_stmt_insert_event, 5, duration );
-	sqlite3_bind_int( m_stmt_insert_event, 6, exit_code );
+	sqlite3_bind_text( m_stmt_insert_event, 4, filter.c_str(), static_cast<int>( filter.size() ), SQLITE_TRANSIENT );
+	sqlite3_bind_text( m_stmt_insert_event, 5, event_type.c_str(), static_cast<int>( event_type.size() ), SQLITE_TRANSIENT );
+	sqlite3_bind_int( m_stmt_insert_event, 6, duration );
+	sqlite3_bind_int( m_stmt_insert_event, 7, exit_code );
 
 	int rc = sqlite3_step( m_stmt_insert_event );
 	sqlite3_reset( m_stmt_insert_event );

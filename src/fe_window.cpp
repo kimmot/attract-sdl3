@@ -154,7 +154,8 @@ FeWindow::FeWindow( FeSettings &fes )
 	m_key_repeat( false ),
 	m_sdl_initialized( false ),
 	m_hidden_for_launch( false ),
-	m_rel_mouse_pos( 0, 0 )
+	m_rel_mouse_pos( 0, 0 ),
+	m_stats_game_id( -1 )
 {
 }
 
@@ -162,6 +163,12 @@ FeWindow::~FeWindow()
 {
 	if ( m_running_pid && process_exists( m_running_pid ) )
 		kill_program( m_running_pid );
+
+	if ( m_stats_game_id > 0 )
+	{
+		m_fes.log_stats_event( m_stats_game_id, "exit", 0, 0 );
+		m_stats_game_id = -1;
+	}
 
 	close();
 
@@ -809,12 +816,17 @@ bool FeWindow::run()
 	}
 #endif
 
-	int64_t stats_game_id = m_fes.resolve_current_game_id();
-	m_fes.log_stats_event( stats_game_id, "launch" );
-	auto stats_start = std::chrono::steady_clock::now();
-
 	if ( have_paused_prog && is_relaunch )
 	{
+		if ( m_stats_game_id > 0 )
+		{
+			int paused_sec = static_cast<int>(
+				std::chrono::duration_cast<std::chrono::seconds>(
+					std::chrono::steady_clock::now() - m_stats_segment_start ).count() );
+			m_fes.log_stats_event( m_stats_game_id, "resume", paused_sec, 0 );
+		}
+		m_stats_segment_start = std::chrono::steady_clock::now();
+
 		FeLog() << "*** Resuming previously paused program, pid: " << m_running_pid << std::endl;
 		resume_program( m_running_pid, m_running_wnd, &opt );
 	}
@@ -828,6 +840,16 @@ bool FeWindow::run()
 			m_running_pid = 0;
 			m_running_wnd = NULL;
 		}
+
+		if ( m_stats_game_id > 0 )
+		{
+			m_fes.log_stats_event( m_stats_game_id, "exit", 0, 0 );
+			m_stats_game_id = -1;
+		}
+
+		m_stats_game_id = m_fes.resolve_current_game_id();
+		m_fes.log_stats_event( m_stats_game_id, "launch", 0, 0 );
+		m_stats_segment_start = std::chrono::steady_clock::now();
 
 		if ( !work_dir.empty() )
 			FeLog() << " - Working directory: " << work_dir << std::endl;
@@ -885,12 +907,19 @@ bool FeWindow::run()
 			return false;
 	}
 
-	if ( opt.running_pid == 0 )
+	int seg_sec = static_cast<int>(
+		std::chrono::duration_cast<std::chrono::seconds>(
+			std::chrono::steady_clock::now() - m_stats_segment_start ).count() );
+
+	if ( opt.running_pid != 0 )
 	{
-		int duration_sec = static_cast<int>(
-			std::chrono::duration_cast<std::chrono::seconds>(
-				std::chrono::steady_clock::now() - stats_start ).count() );
-		m_fes.log_stats_event( stats_game_id, "exit", duration_sec, opt.exit_code );
+		m_fes.log_stats_event( m_stats_game_id, "pause", seg_sec, 0 );
+		m_stats_segment_start = std::chrono::steady_clock::now();
+	}
+	else
+	{
+		m_fes.log_stats_event( m_stats_game_id, "exit", seg_sec, opt.exit_code );
+		m_stats_game_id = -1;
 	}
 
 #if defined(__linux__)

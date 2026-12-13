@@ -48,6 +48,7 @@ public:
 	int64_t resolve_game_id( const std::string &alias_key );
 	void log_event( int64_t game_id,
 		const std::string &display,
+		const std::string &filter,
 		const std::string &event_type,
 		int duration = 0,
 		int exit_code = 0 );
@@ -57,6 +58,7 @@ public:
 
 private:
 	bool exec_sql( const char *sql );
+	bool migrate_schema();
 	bool prepare_statements();
 	void finalize_statements();
 

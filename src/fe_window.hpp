@@ -24,6 +24,8 @@
 #define FE_WINDOW_HPP
 
 #include <memory>
+#include <cstdint>
+#include <chrono>
 #include <vector>
 #include "fe_event.hpp"
 #include "fe_graphics.hpp"
@@ -58,6 +60,8 @@ private:
 	FeVector2i m_rel_mouse_pos;
 	std::vector<FeEvent> m_pending_events;
 	std::unique_ptr<FeRenderTarget> m_render_target;
+	int64_t m_stats_game_id;
+	std::chrono::steady_clock::time_point m_stats_segment_start;
 
 	void pump_sdl_events();
 	void mark_closed();
