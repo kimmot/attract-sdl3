@@ -1116,6 +1116,27 @@ void FeInputMap::clear_tracked_keys()
 	m_tracked_keys.clear();
 }
 
+namespace
+{
+	bool get_joy_axis_codes( int axis,
+		FeInputSingle::JoyCode &pos_code,
+		FeInputSingle::JoyCode &neg_code )
+	{
+		switch ( axis )
+		{
+			case FeJoystick::X: pos_code = FeInputSingle::JoyRight; neg_code = FeInputSingle::JoyLeft; return true;
+			case FeJoystick::Y: pos_code = FeInputSingle::JoyDown; neg_code = FeInputSingle::JoyUp; return true;
+			case FeJoystick::Z: pos_code = FeInputSingle::JoyZPos; neg_code = FeInputSingle::JoyZNeg; return true;
+			case FeJoystick::R: pos_code = FeInputSingle::JoyRPos; neg_code = FeInputSingle::JoyRNeg; return true;
+			case FeJoystick::U: pos_code = FeInputSingle::JoyUPos; neg_code = FeInputSingle::JoyUNeg; return true;
+			case FeJoystick::V: pos_code = FeInputSingle::JoyVPos; neg_code = FeInputSingle::JoyVNeg; return true;
+			case FeJoystick::PovX: pos_code = FeInputSingle::JoyPOVXPos; neg_code = FeInputSingle::JoyPOVXNeg; return true;
+			case FeJoystick::PovY: pos_code = FeInputSingle::JoyPOVYPos; neg_code = FeInputSingle::JoyPOVYNeg; return true;
+			default: return false;
+		}
+	}
+}
+
 FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc_rect, const int joy_thresh )
 {
 	FeInputSingle index( e, mc_rect, joy_thresh );
@@ -1131,12 +1152,30 @@ FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc
 			//
 			// Test that this is a release of a tracked key (joystick axis)
 			//
-			if (( !index.get_current_state( joy_thresh ) )
-				&& ( m_tracked_keys.find( index ) != m_tracked_keys.end() ))
+			FeInputSingle::JoyCode pos_code, neg_code;
+			if ( get_joy_axis_codes( e.joystickMove.axis, pos_code, neg_code ) )
 			{
-				FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
-				if ( temp != LAST_COMMAND )
-					return temp;
+				FeInputSingle::Type joy_type =
+					(FeInputSingle::Type)( FeInputSingle::Joystick0 + joymap2feid( e.joystickMove.joystickId ) );
+
+				const struct { FeInputSingle::JoyCode code; int dir; } dirs[2] = {
+					{ pos_code, 1 },
+					{ neg_code, -1 }
+				};
+
+				for ( int i = 0; i < 2; i++ )
+				{
+					FeInputSingle tt( joy_type, dirs[i].code );
+					if ( ( m_tracked_keys.find( tt ) != m_tracked_keys.end() )
+						&& ( ( e.joystickMove.position * dirs[i].dir ) <= joy_thresh ) )
+					{
+						FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
+						if ( temp != LAST_COMMAND )
+							return temp;
+
+						m_tracked_keys.erase( tt );
+					}
+				}
 			}
 		}
 		break;

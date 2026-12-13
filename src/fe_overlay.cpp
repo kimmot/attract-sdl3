@@ -1507,7 +1507,8 @@ bool FeOverlay::event_loop( FeEventLoopCtx &ctx )
 					float pos = FeJoystick::getAxisPosition(
 							ctx.move_event.joystickMove.joystickId,
 							ctx.move_event.joystickMove.axis );
-					if ( std::abs( pos ) > m_feSettings.get_joy_thresh() )
+					int dir = ( ctx.move_event.joystickMove.position > 0 ) ? 1 : -1;
+					if ( ( pos * dir ) > m_feSettings.get_joy_thresh() )
 						cont=true;
 				}
 				break;
@@ -1994,8 +1995,9 @@ bool FeOverlay::edit_loop( std::vector<FeDrawable *> d,
 			float pos = FeJoystick::getAxisPosition(
 				joy_guard.joystickMove.joystickId,
 				joy_guard.joystickMove.axis );
+			int dir = ( joy_guard.joystickMove.position > 0 ) ? 1 : -1;
 
-			if ( std::abs( pos ) < m_feSettings.get_joy_thresh() )
+			if ( ( pos * dir ) < m_feSettings.get_joy_thresh() )
 				joy_guard = FeEvent();
 		}
 

@@ -222,7 +222,7 @@ int main(int argc, char *argv[])
 	soundsys.sound_event( FeInputMap::EventStartup );
 
 	bool redraw=true, has_focus=true;
-	int guard_joyid=-1, guard_axis=-1;
+	int guard_joyid=-1, guard_axis=-1, guard_dir=0;
 
 	// variables used to track movement when a key is held down
 	FeInputMap::Command move_state( FeInputMap::LAST_COMMAND ); // command mapped to the move
@@ -427,6 +427,7 @@ int main(int argc, char *argv[])
 				move_last_triggered = 0;
 				guard_joyid = -1;
 				guard_axis = -1;
+				guard_dir = 0;
 				feSettings.reset_input_state();
 			}
 
@@ -497,6 +498,7 @@ int main(int argc, char *argv[])
 
 						guard_joyid = ev.joystickMove.joystickId;
 						guard_axis = ev.joystickMove.axis;
+						guard_dir = ( ev.joystickMove.position > 0 ) ? 1 : -1;
 					}
 					break;
 
@@ -516,12 +518,13 @@ int main(int argc, char *argv[])
 			// Test if we need to keep the joystick axis guard up
 			//
 			if (( guard_joyid >= 0 )
-				&& ( std::abs( FeJoystick::getAxisPosition(
-					guard_joyid, guard_axis ))
+				&& ( ( FeJoystick::getAxisPosition(
+					guard_joyid, guard_axis ) * guard_dir )
 						< feSettings.get_joy_thresh() ))
 			{
 				guard_joyid = -1;
 				guard_axis = -1;
+				guard_dir = 0;
 			}
 
 			// Nothing further to do if there is no command or if we are in the process
@@ -621,6 +624,7 @@ int main(int argc, char *argv[])
 						&& ( feSettings.switch_from_clone_group() ))
 					{
 						feVM.update_to_new_list( 0, true );
+						redraw = true;
 						continue;
 					}
 				}
@@ -1054,7 +1058,8 @@ int main(int argc, char *argv[])
 					float pos = FeJoystick::getAxisPosition(
 							move_event.joystickMove.joystickId,
 							move_event.joystickMove.axis );
-					if ( std::abs( pos ) > feSettings.get_joy_thresh() )
+					int dir = ( move_event.joystickMove.position > 0 ) ? 1 : -1;
+					if ( ( pos * dir ) > feSettings.get_joy_thresh() )
 						cont=true;
 				}
 				break;
