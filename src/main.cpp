@@ -422,6 +422,12 @@ int main(int argc, char *argv[])
 				}
 
 				has_focus=true;
+				move_state = FeInputMap::LAST_COMMAND;
+				move_triggered = FeInputMap::LAST_COMMAND;
+				move_last_triggered = 0;
+				guard_joyid = -1;
+				guard_axis = -1;
+				feSettings.reset_input_state();
 			}
 
 			launch_game=false;

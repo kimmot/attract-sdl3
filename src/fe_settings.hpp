@@ -303,6 +303,7 @@ public:
 	void save_state();
 
 	FeInputMap::Command map_input( const FeEvent &e );
+	void reset_input_state() { m_inputmap.clear_tracked_keys(); }
 
 	void get_input_config_metrics( FeIntRect &mousecap_rect, int &joy_thresh );
 	FeInputMap::Command input_conflict_check( const FeInputMapEntry &e );

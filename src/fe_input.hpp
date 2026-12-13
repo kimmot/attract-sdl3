@@ -185,6 +185,7 @@ public:
 	FeInputMap();
 
 	Command map_input( const FeEvent &, const FeIntRect &mc_rect, const int joy_thresh );
+	void clear_tracked_keys();
 
 	Command input_conflict_check( const FeInputMapEntry &e );
 

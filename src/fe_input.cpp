@@ -1111,6 +1111,11 @@ FeInputMap::Command FeInputMap::get_command_from_tracked_keys( const int joy_thr
 	return retval;
 }
 
+void FeInputMap::clear_tracked_keys()
+{
+	m_tracked_keys.clear();
+}
+
 FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc_rect, const int joy_thresh )
 {
 	FeInputSingle index( e, mc_rect, joy_thresh );
