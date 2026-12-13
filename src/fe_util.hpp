@@ -160,6 +160,9 @@ void kill_program( unsigned int pid );
 
 bool process_exists( unsigned int pid );
 
+void init_pause_trigger();
+bool consume_pause_request();
+
 //
 // Utility functions for file processing:
 //

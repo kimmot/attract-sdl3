@@ -121,6 +121,16 @@ a list of the default control mappings:
 | Tab or Escape+Up  | Button B+Up       | Configure               |
 | Escape+Down       | Button B+Down     | Edit Game               |
 
+**PAUSING / RESUMING GAMES (UNIX/LINUX/WAYLAND & MACOS):** On POSIX systems
+(Linux, Wayland, and macOS), Attract-Mode supports toggling pause/resume of a
+running game via the `SIGUSR1` signal (for example, `pkill -USR1 attract` or a
+Wayland compositor keybinding). When `SIGUSR1` is received while a game is
+running, Attract-Mode suspends the emulator's process group with `SIGSTOP` and
+returns to the frontend. Sending `SIGUSR1` again while the game is paused
+resumes the process group with `SIGCONT` and logs the resume event. (On Windows,
+the per-emulator "Pause Hotkey" setting in the emulator configuration menu is
+used instead.)
+
 **FILTERS:** Filters can be added to a Display in config mode.  Filters are a
 list of "rules" and "exceptions" that the frontend steps through, in order, to
 determine whether or not to list a game.  If a game does not match a "rule",

@@ -239,7 +239,7 @@ void FeEmulatorEditMenu::get_options( FeConfigContext &ctx )
 			if ( i == (int)FeEmulatorInfo::NBM_wait )
 				continue;
 #endif
-#if defined(NO_PAUSE_HOTKEY)
+#if !defined(_WIN32) || defined(NO_PAUSE_HOTKEY)
 			if ( i == (int)FeEmulatorInfo::Pause_hotkey )
 				continue;
 #endif
@@ -369,7 +369,7 @@ bool FeEmulatorEditMenu::on_option_select(
 				if ( i == (int)FeEmulatorInfo::NBM_wait )
 					continue;
 #endif
-#if defined(NO_PAUSE_HOTKEY)
+#if !defined(_WIN32) || defined(NO_PAUSE_HOTKEY)
 				if ( i == (int)FeEmulatorInfo::Pause_hotkey )
 					continue;
 #endif
@@ -505,7 +505,7 @@ bool FeEmulatorEditMenu::save( FeConfigContext &ctx )
 		if ( i == (int)FeEmulatorInfo::NBM_wait )
 			continue;
 #endif
-#if defined(NO_PAUSE_HOTKEY)
+#if !defined(_WIN32) || defined(NO_PAUSE_HOTKEY)
 		if ( i == (int)FeEmulatorInfo::Pause_hotkey )
 			continue;
 #endif

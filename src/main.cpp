@@ -267,6 +267,20 @@ int main(int argc, char *argv[])
 
 	while (window.isOpen() && (!exit_selected))
 	{
+		if ( !config_mode && !launch_game && consume_pause_request() )
+		{
+			if ( window.has_running_process() )
+			{
+				if ( feSettings.select_last_launch() )
+					feVM.load_layout();
+				else
+					feVM.update_to_new_list();
+
+				launch_game = true;
+				redraw = true;
+			}
+		}
+
 		if ( config_mode )
 		{
 			//

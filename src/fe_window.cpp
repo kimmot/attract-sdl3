@@ -157,6 +157,7 @@ FeWindow::FeWindow( FeSettings &fes )
 	m_rel_mouse_pos( 0, 0 ),
 	m_stats_game_id( -1 )
 {
+	init_pause_trigger();
 }
 
 FeWindow::~FeWindow()
@@ -551,10 +552,24 @@ bool FeWindow::sync_window_and_gl( bool notify_resize )
 	SDL_Event sdl_ev;
 	while ( SDL_PeepEvents( &sdl_ev, 1, SDL_GETEVENT, SDL_EVENT_WINDOW_FIRST, SDL_EVENT_WINDOW_LAST ) > 0 )
 	{
-		if ( ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || sdl_ev.type == SDL_EVENT_WINDOW_DESTROYED )
-			&& sdl_ev.window.windowID == cur_wid )
+		if ( sdl_ev.window.windowID != cur_wid )
+			continue;
+
+		if ( sdl_ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || sdl_ev.type == SDL_EVENT_WINDOW_DESTROYED )
 		{
 			mark_closed();
+		}
+		else if ( sdl_ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED )
+		{
+			FeEvent ev;
+			ev.type = FeEvent::GainedFocus;
+			m_pending_events.push_back( ev );
+		}
+		else if ( sdl_ev.type == SDL_EVENT_WINDOW_FOCUS_LOST )
+		{
+			FeEvent ev;
+			ev.type = FeEvent::LostFocus;
+			m_pending_events.push_back( ev );
 		}
 	}
 
@@ -595,7 +610,15 @@ bool FeWindow::sync_window_and_gl( bool notify_resize )
 
 void FeWindow::restore_after_launch()
 {
+	if ( m_window )
+	{
+		SDL_ShowWindow( m_window );
+		SDL_RaiseWindow( m_window );
+		SDL_PumpEvents();
+	}
 	sync_window_and_gl( true );
+	SDL_ResetKeyboard();
+	pump_sdl_events();
 }
 
 void FeWindow::show_after_launch()
@@ -609,8 +632,12 @@ void FeWindow::show_after_launch()
 		SDL_ShowWindow( m_window );
 		SDL_RestoreWindow( m_window );
 	}
+	SDL_ShowWindow( m_window );
 	SDL_RaiseWindow( m_window );
+	SDL_PumpEvents();
 	sync_window_and_gl( true );
+	SDL_ResetKeyboard();
+	pump_sdl_events();
 #elif defined(_WIN32)
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{

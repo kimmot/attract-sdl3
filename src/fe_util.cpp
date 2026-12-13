@@ -952,7 +952,51 @@ void windows_wait_process(
 	}
 }
 
+void init_pause_trigger()
+{
+}
+
+bool consume_pause_request()
+{
+	return false;
+}
+
 #else
+
+static volatile sig_atomic_t g_usr1_pause_requested = 0;
+
+static void usr1_pause_handler( int sig )
+{
+	(void)sig;
+	g_usr1_pause_requested = 1;
+}
+
+void init_pause_trigger()
+{
+	struct sigaction sa_usr1;
+	memset( &sa_usr1, 0, sizeof( sa_usr1 ) );
+	sa_usr1.sa_handler = usr1_pause_handler;
+	sigemptyset( &sa_usr1.sa_mask );
+	sa_usr1.sa_flags = 0; // Do not set SA_RESTART so waitpid/sleep wakes immediately on SIGUSR1
+	sigaction( SIGUSR1, &sa_usr1, NULL );
+}
+
+bool consume_pause_request()
+{
+	if ( g_usr1_pause_requested )
+	{
+		g_usr1_pause_requested = 0;
+		return true;
+	}
+	return false;
+}
+
+static void unix_signal_process_group( unsigned int pid, int sig )
+{
+	pid_t pgid = static_cast<pid_t>( pid );
+	if ( kill( -pgid, sig ) != 0 )
+		kill( pgid, sig );
+}
 
 void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 
@@ -964,8 +1008,19 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 	FeInputMapEntry exit_is( opt->exit_hotkey );
 	FeInputMapEntry pause_is( opt->pause_hotkey );
 
+	g_usr1_pause_requested = 0;
+
 	while (1)
 	{
+		if ( consume_pause_request() )
+		{
+			FeLog() << " - SIGUSR1 received, sending SIGSTOP signal to process group " << pid << std::endl;
+
+			opt->running_pid = pid;
+			unix_signal_process_group( pid, SIGSTOP );
+			break;
+		}
+
 		pid_t w = waitpid( pid, &status, k );
 		if ( w == 0 )
 		{
@@ -1021,10 +1076,10 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 			}
 			else if ( process_check_for_hotkey( opt, pause_is ) )
 			{
-				FeLog() << " - Pause Hotkey pressed, sending SIGSTOP signal to process " << pid << std::endl;
+				FeLog() << " - Pause Hotkey pressed, sending SIGSTOP signal to process group " << pid << std::endl;
 
 				opt->running_pid = pid;
-				kill( pid, SIGSTOP );
+				unix_signal_process_group( pid, SIGSTOP );
 				break; // leave do/while loop
 			}
 
@@ -1033,8 +1088,22 @@ void unix_wait_process( unsigned int pid, run_program_options_class *opt )
 		else
 		{
 			if ( w < 0 )
+			{
+				if ( errno == EINTR )
+				{
+					if ( consume_pause_request() )
+					{
+						FeLog() << " - SIGUSR1 received, sending SIGSTOP signal to process group " << pid << std::endl;
+
+						opt->running_pid = pid;
+						unix_signal_process_group( pid, SIGSTOP );
+						break;
+					}
+					continue;
+				}
 				FeLog() << " ! error returned by wait_pid(): "
 					<< strerror( errno ) << std::endl;
+			}
 			else if ( w > 0 )
 			{
 				if ( WIFEXITED( status ) )
@@ -1252,6 +1321,9 @@ bool run_program( const std::string &prog,
 			FeDebug() << std::endl;
 		}
 
+		// Put child in its own process group so wrapper scripts and emulator can be paused/resumed together
+		setpgid( 0, 0 );
+
 		execvp( prog.c_str(), we.we_wordv );
 
 		// execvp doesn't return unless there is an error.
@@ -1262,6 +1334,9 @@ bool run_program( const std::string &prog,
 		_exit(127);
 
 	default: // parent process
+		// Ensure child process group exists before waiting/signaling (ignore error if child already exec'd)
+		setpgid( pid, pid );
+
 		if ( mypipe[0] )
 		{
 			FILE *fp = fdopen( mypipe[0], "r" );
@@ -1328,7 +1403,7 @@ void resume_program(
 	CloseHandle( hp );
 #else
 	(void)wnd;
-	kill( pid, SIGCONT );
+	unix_signal_process_group( pid, SIGCONT );
 
 	if ( opt->launch_cb )
 		opt->launch_cb( opt->launch_opaque );
