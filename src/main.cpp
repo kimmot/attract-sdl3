@@ -429,6 +429,7 @@ int main(int argc, char *argv[])
 				guard_axis = -1;
 				guard_dir = 0;
 				feSettings.reset_input_state();
+				FeJoystick::reset_axis_state();
 			}
 
 			launch_game=false;
@@ -439,6 +440,18 @@ int main(int argc, char *argv[])
 		bool from_ui;
 		while ( feVM.poll_command( c, ev, from_ui ) )
 		{
+			// Test if we can release the joystick axis guard before evaluating
+			// the next event so a missed release never blocks subsequent inputs.
+			if (( guard_joyid >= 0 )
+				&& ( ( FeJoystick::getAxisPosition(
+					guard_joyid, guard_axis ) * guard_dir )
+						< feSettings.get_joy_thresh() ))
+			{
+				guard_joyid = -1;
+				guard_axis = -1;
+				guard_dir = 0;
+			}
+
 			//
 			// Special case handling based on event type
 			//
@@ -446,6 +459,17 @@ int main(int argc, char *argv[])
 			{
 				case FeEvent::Closed:
 					exit_selected = true;
+					break;
+
+				case FeEvent::LostFocus:
+					move_state = FeInputMap::LAST_COMMAND;
+					move_triggered = FeInputMap::LAST_COMMAND;
+					move_last_triggered = 0;
+					guard_joyid = -1;
+					guard_axis = -1;
+					guard_dir = 0;
+					feSettings.reset_input_state();
+					FeJoystick::reset_axis_state();
 					break;
 
 				case FeEvent::MouseMoved:
@@ -489,9 +513,9 @@ int main(int argc, char *argv[])
 
 
 				case FeEvent::JoystickMoved:
-					if ( c != FeInputMap::LAST_COMMAND )
+					if (( c != FeInputMap::LAST_COMMAND ) && !feSettings.was_last_input_release() )
 					{
-						// Only allow one mapped "Joystick Moved" input through at a time
+						// Only allow one mapped press "Joystick Moved" input through at a time
 						//
 						if ( guard_joyid != -1 )
 							continue;
@@ -504,6 +528,16 @@ int main(int argc, char *argv[])
 
 				case FeEvent::JoystickConnected:
 				case FeEvent::JoystickDisconnected:
+					guard_joyid = -1;
+					guard_axis = -1;
+					guard_dir = 0;
+					if (( move_event.type == FeEvent::JoystickMoved )
+						|| ( move_event.type == FeEvent::JoystickButtonPressed ))
+					{
+						move_state = FeInputMap::LAST_COMMAND;
+						move_triggered = FeInputMap::LAST_COMMAND;
+						move_last_triggered = 0;
+					}
 					feSettings.on_joystick_connect();
 					break;
 
@@ -514,18 +548,6 @@ int main(int argc, char *argv[])
 
 			if ( exit_selected || !window.isOpen() )
 				break;
-
-			// Test if we need to keep the joystick axis guard up
-			//
-			if (( guard_joyid >= 0 )
-				&& ( ( FeJoystick::getAxisPosition(
-					guard_joyid, guard_axis ) * guard_dir )
-						< feSettings.get_joy_thresh() ))
-			{
-				guard_joyid = -1;
-				guard_axis = -1;
-				guard_dir = 0;
-			}
 
 			// Nothing further to do if there is no command or if we are in the process
 			// of launching a game already
@@ -557,7 +579,7 @@ int main(int argc, char *argv[])
 					&& ( from_ui || ( move_triggered != FeInputMap::LAST_COMMAND )))
 				continue;
 
-			if ( from_ui )
+			if ( from_ui && !feSettings.was_last_input_release() )
 			{
 				// setup variables to test for when the navigation keys are held down
 				move_state = c;
@@ -1192,6 +1214,14 @@ int main(int argc, char *argv[])
 			if ( !window.hasFocus() )
 			{
 				has_focus = false;
+				move_state = FeInputMap::LAST_COMMAND;
+				move_triggered = FeInputMap::LAST_COMMAND;
+				move_last_triggered = 0;
+				guard_joyid = -1;
+				guard_axis = -1;
+				guard_dir = 0;
+				feSettings.reset_input_state();
+				FeJoystick::reset_axis_state();
 				FeLog() << " ! Unexpectedly lost focus to: " << get_focus_process() << std::endl;
 			}
 		}

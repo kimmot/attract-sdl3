@@ -221,6 +221,8 @@ void FeWindow::initial_create()
 	}
 
 	m_pending_events.clear();
+	m_fes.reset_input_state();
+	FeJoystick::reset_axis_state();
 	m_hidden_for_launch = false;
 
 	// Tear down any existing window/context if recreating after mode change
@@ -567,6 +569,8 @@ bool FeWindow::sync_window_and_gl( bool notify_resize )
 		}
 		else if ( sdl_ev.type == SDL_EVENT_WINDOW_FOCUS_LOST )
 		{
+			m_fes.reset_input_state();
+			FeJoystick::reset_axis_state();
 			FeEvent ev;
 			ev.type = FeEvent::LostFocus;
 			m_pending_events.push_back( ev );
@@ -608,6 +612,39 @@ bool FeWindow::sync_window_and_gl( bool notify_resize )
 	return isOpen();
 }
 
+void FeWindow::flush_input_events()
+{
+	SDL_ResetKeyboard();
+
+	std::vector<FeEvent> kept;
+	FeEvent ev;
+	while ( pollEvent( ev ) )
+	{
+		if ( ev.type == FeEvent::Closed )
+		{
+			kept.push_back( ev );
+			break;
+		}
+		else if ( ev.type == FeEvent::Resized
+			|| ev.type == FeEvent::GainedFocus
+			|| ev.type == FeEvent::LostFocus )
+		{
+			kept.push_back( ev );
+		}
+		else if ( ev.type == FeEvent::JoystickConnected
+			|| ev.type == FeEvent::JoystickDisconnected )
+		{
+			m_fes.on_joystick_connect();
+		}
+	}
+
+	if ( !kept.empty() )
+		m_pending_events.insert( m_pending_events.begin(), kept.begin(), kept.end() );
+
+	m_fes.reset_input_state();
+	FeJoystick::reset_axis_state();
+}
+
 void FeWindow::restore_after_launch()
 {
 	if ( m_window )
@@ -617,8 +654,7 @@ void FeWindow::restore_after_launch()
 		SDL_PumpEvents();
 	}
 	sync_window_and_gl( true );
-	SDL_ResetKeyboard();
-	pump_sdl_events();
+	flush_input_events();
 }
 
 void FeWindow::show_after_launch()
@@ -636,8 +672,6 @@ void FeWindow::show_after_launch()
 	SDL_RaiseWindow( m_window );
 	SDL_PumpEvents();
 	sync_window_and_gl( true );
-	SDL_ResetKeyboard();
-	pump_sdl_events();
 #elif defined(_WIN32)
 	if ( m_win_mode == FeSettings::Fullscreen )
 	{
@@ -652,6 +686,7 @@ void FeWindow::show_after_launch()
 #else
 	sync_window_and_gl( true );
 #endif
+	flush_input_events();
 	m_hidden_for_launch = false;
 }
 
@@ -974,13 +1009,9 @@ bool FeWindow::run()
 	if ( m_fes.get_info_bool( FeSettings::MoveMouseOnLaunch ) )
 		setMousePosition( reset_pos );
 
-	// Empty the window event queue, so we don't trigger inputs queued during emulation
-	FeEvent ev;
-	while ( isOpen() && pollEvent( ev ) )
-	{
-		if ( ev.type == FeEvent::Closed )
-			return false;
-	}
+	// Empty the window event queue and reset tracked input/axis state so we don't
+	// trigger stale inputs queued during emulation
+	flush_input_events();
 
 	if ( !isOpen() )
 		return false;
@@ -1235,6 +1266,8 @@ void FeWindow::pump_sdl_events()
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
 			if ( m_window && sdl_ev.window.windowID == SDL_GetWindowID( m_window ) )
 			{
+				m_fes.reset_input_state();
+				FeJoystick::reset_axis_state();
 				FeEvent ev;
 				ev.type = FeEvent::LostFocus;
 				m_pending_events.push_back( ev );

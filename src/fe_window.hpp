@@ -64,6 +64,7 @@ private:
 	std::chrono::steady_clock::time_point m_stats_segment_start;
 
 	void pump_sdl_events();
+	void flush_input_events();
 	void mark_closed();
 	bool is_wayland_disconnected() const;
 	bool sync_window_and_gl( bool notify_resize );

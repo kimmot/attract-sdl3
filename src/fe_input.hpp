@@ -186,6 +186,7 @@ public:
 
 	Command map_input( const FeEvent &, const FeIntRect &mc_rect, const int joy_thresh );
 	void clear_tracked_keys();
+	bool was_last_command_release() const { return m_last_cmd_was_release; }
 
 	Command input_conflict_check( const FeInputMapEntry &e );
 
@@ -230,7 +231,10 @@ public:
 
 private:
 
-	Command get_command_from_tracked_keys( const int joy_thresh ) const;
+	Command get_command_from_tracked_keys(
+		const int joy_thresh,
+		const FeInputSingle *trigger = NULL ) const;
+	void prune_stale_tracked_keys( const int joy_thresh );
 
 	// TO allow for key combos, we maintain an initial map of all single input events, mapping
 	// them to all of the entries in m_inputs that contain the same single input
@@ -254,6 +258,7 @@ private:
 	std::vector< std::pair< int, std::string > > m_joy_config;
 
 	int m_mmove_count; // counter of whether mouse moves are mapped
+	bool m_last_cmd_was_release; // true if the last returned command fired on a release event
 };
 
 class FeInputMapEntry

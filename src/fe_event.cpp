@@ -74,13 +74,28 @@ namespace
 	};
 	const int g_sdl_axis_count = (int)( sizeof( g_sdl_axis_to_fe ) / sizeof( g_sdl_axis_to_fe[0] ) );
 
-	// Same threshold SFML was configured with: only report axis moves of 1.0 or more
+	// Same threshold SFML was configured with: report moves >= 1.0 in same direction,
+	// with slightly wider reversal hysteresis to suppress analog noise while never
+	// dropping rest/endpoint transitions (0.f, -100.f, +100.f).
 	const float JOY_AXIS_REPORT_THRESHOLD = 1.0f;
+	const float JOY_AXIS_REVERSAL_HYSTERESIS = 2.0f;
 
 	float normalize_axis( int16_t raw )
 	{
-		float v = raw * 100.f / 32767.f;
+		if ( raw == 0 )
+			return 0.f;
+		if ( raw <= -32767 )
+			return -100.f;
+		if ( raw >= 32767 )
+			return 100.f;
+
+		float v = static_cast<float>( raw ) * 100.f / 32767.f;
 		return std::max( -100.f, std::min( 100.f, v ) );
+	}
+
+	bool is_axis_endpoint( float pos )
+	{
+		return ( pos == 0.f ) || ( pos == -100.f ) || ( pos == 100.f );
 	}
 
 	struct JoySlot
@@ -88,16 +103,52 @@ namespace
 		JoySlot() : joy( NULL ), id( 0 )
 		{
 			for ( int i=0; i < FeJoystick::AxisCount; i++ )
+			{
 				last[i] = 0.f;
+				last_dir[i] = 0;
+			}
 		}
 
 		SDL_Joystick *joy;
 		SDL_JoystickID id;
 		std::string name;
 		float last[ FeJoystick::AxisCount ];
+		int last_dir[ FeJoystick::AxisCount ];
 	};
 
 	JoySlot g_slots[ FeJoystick::Count ];
+
+	void sync_slot_state( JoySlot &slot, bool use_initial_state )
+	{
+		for ( int i=0; i < FeJoystick::AxisCount; i++ )
+		{
+			slot.last[i] = 0.f;
+			slot.last_dir[i] = 0;
+		}
+
+		if ( !slot.joy )
+			return;
+
+		int num_axes = SDL_GetNumJoystickAxes( slot.joy );
+		int limit = std::min( num_axes, g_sdl_axis_count );
+		for ( int i=0; i < limit; i++ )
+		{
+			Sint16 raw = 0;
+			if ( !use_initial_state || !SDL_GetJoystickAxisInitialState( slot.joy, i, &raw ) )
+				raw = SDL_GetJoystickAxis( slot.joy, i );
+
+			slot.last[ g_sdl_axis_to_fe[i] ] = normalize_axis( raw );
+		}
+
+		if ( SDL_GetNumJoystickHats( slot.joy ) > 0 )
+		{
+			Uint8 hat = SDL_GetJoystickHat( slot.joy, 0 );
+			slot.last[ FeJoystick::PovX ] = ( hat & SDL_HAT_RIGHT ) ? 100.f
+				: (( hat & SDL_HAT_LEFT ) ? -100.f : 0.f );
+			slot.last[ FeJoystick::PovY ] = ( hat & SDL_HAT_DOWN ) ? 100.f
+				: (( hat & SDL_HAT_UP ) ? -100.f : 0.f );
+		}
+	}
 
 	int find_slot( uint32_t instance_id )
 	{
@@ -223,6 +274,17 @@ void FeJoystick::update()
 	SDL_UpdateJoysticks();
 }
 
+void FeJoystick::reset_axis_state()
+{
+	SDL_UpdateJoysticks();
+
+	for ( unsigned int i=0; i < Count; i++ )
+	{
+		if ( g_slots[i].joy )
+			sync_slot_state( g_slots[i], false );
+	}
+}
+
 int FeJoystick::add_device( uint32_t instance_id, bool *is_new )
 {
 	int slot = find_slot( instance_id );
@@ -263,6 +325,8 @@ int FeJoystick::add_device( uint32_t instance_id, bool *is_new )
 
 		const char *name = SDL_GetJoystickName( joy );
 		g_slots[i].name = name ? name : "";
+
+		sync_slot_state( g_slots[i], true );
 
 		FeDebug() << "Joystick " << i << " connected: " << g_slots[i].name << std::endl;
 		return (int)i;
@@ -354,11 +418,28 @@ void FeJoystick::translate_axis( uint32_t instance_id,
 
 	int axis = g_sdl_axis_to_fe[ sdl_axis ];
 	float pos = normalize_axis( value );
+	float prev = g_slots[slot].last[axis];
 
-	if ( std::fabs( pos - g_slots[slot].last[axis] ) < JOY_AXIS_REPORT_THRESHOLD )
+	if ( pos == prev )
 		return;
 
+	float delta = pos - prev;
+	int dir = ( delta > 0.f ) ? 1 : -1;
+	bool endpoint = is_axis_endpoint( pos );
+
+	if ( !endpoint )
+	{
+		int prev_dir = g_slots[slot].last_dir[axis];
+		float thresh = ( ( prev_dir != 0 ) && ( dir != prev_dir ) )
+			? JOY_AXIS_REVERSAL_HYSTERESIS
+			: JOY_AXIS_REPORT_THRESHOLD;
+
+		if ( std::fabs( delta ) < thresh )
+			return;
+	}
+
 	g_slots[slot].last[axis] = pos;
+	g_slots[slot].last_dir[axis] = endpoint ? 0 : dir;
 
 	FeEvent ev;
 	ev.type = FeEvent::JoystickMoved;

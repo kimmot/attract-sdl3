@@ -402,17 +402,31 @@ bool FeVM::poll_command( FeInputMap::Command &c, FeEvent &ev, bool &from_ui )
 			return true;
 		}
 
-		int t = m_layoutTimer.getElapsedTime().asMilliseconds();
+		if ( ev.type == FeEvent::LostFocus )
+		{
+			m_feSettings->reset_input_state();
+			FeJoystick::reset_axis_state();
+			c = FeInputMap::LAST_COMMAND;
+			from_ui = true;
+			return true;
+		}
 
-		// Debounce to stop multiples when triggered by a key combo
-		//
-		if ( t - m_last_ui_cmd.asMilliseconds() < 30 )
-			return false;
-
+		// Always feed every event to map_input() so releases and axis rest
+		// transitions are never dropped by the command debounce window.
 		c = m_feSettings->map_input( ev );
 
 		if ( c != FeInputMap::LAST_COMMAND )
-			m_last_ui_cmd = m_layoutTimer.getElapsedTime();
+		{
+			int t = m_layoutTimer.getElapsedTime().asMilliseconds();
+			int last_t = m_last_ui_cmd.asMilliseconds();
+
+			// Debounce to stop multiples when triggered by a key combo
+			//
+			if (( last_t > 0 ) && ( t >= last_t ) && ( ( t - last_t ) < 30 ))
+				c = FeInputMap::LAST_COMMAND;
+			else
+				m_last_ui_cmd = m_layoutTimer.getElapsedTime();
+		}
 
 		from_ui = true;
 		return true;
@@ -433,6 +447,10 @@ void FeVM::clear()
 
 	while ( !m_posted_commands.empty() )
 		m_posted_commands.pop();
+
+	if ( m_feSettings )
+		m_feSettings->reset_input_state();
+	FeJoystick::reset_axis_state();
 }
 
 void FeVM::add_ticks_callback( Sqrat::Object func, const char *slot )
@@ -1156,6 +1174,10 @@ bool FeVM::on_new_layout()
 	// so the most nested ones are redrawn first
 	std::stable_sort( m_texturePool.begin(), m_texturePool.end(), nesting_compare );
 
+	if ( m_feSettings )
+		m_feSettings->reset_input_state();
+	FeJoystick::reset_axis_state();
+
 	return true;
 }
 
@@ -1254,6 +1276,7 @@ void FeVM::on_transition(
 	// A registered transition callback stays in the worklist for as long
 	// as it keeps returning true.
 	//
+	bool drained_events = false;
 	while ( !worklist.empty() )
 	{
 		// Assumption: Transition list is empty if no vm is active
@@ -1311,12 +1334,30 @@ void FeVM::on_transition(
 			FeEvent ev;
 			while (m_window.pollEvent(ev))
 			{
+				drained_events = true;
+				if ( ev.type == FeEvent::JoystickConnected
+					|| ev.type == FeEvent::JoystickDisconnected )
+				{
+					if ( m_feSettings )
+						m_feSettings->on_joystick_connect();
+				}
 			}
 #endif
 		}
 
 		if ( ( t != EndLayout ) && !m_window.isOpen() )
 			break;
+	}
+
+	if ( drained_events
+		|| ( t == StartLayout )
+		|| ( t == EndLayout )
+		|| ( t == ToGame )
+		|| ( t == FromGame ) )
+	{
+		if ( m_feSettings )
+			m_feSettings->reset_input_state();
+		FeJoystick::reset_axis_state();
 	}
 }
 

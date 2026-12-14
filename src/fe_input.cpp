@@ -51,10 +51,10 @@ namespace
 		for ( size_t i=0; i<FeJoystick::Count; i++ )
 		{
 			if ( g_joyfemap[i] == config_id )
-				return i;
+				return (int)i;
 		}
 
-		return 0;
+		return -1;
 	}
 
 	void joy_raw_map_init( const std::vector < std::pair < int, std::string > > &joy_config )
@@ -627,6 +627,8 @@ bool FeInputSingle::get_current_state( int joy_thresh ) const
 		FeJoystick::update();
 
 		int id = joymap2raw( m_type - Joystick0 );
+		if ( id < 0 )
+			return false;
 
 		if ( m_code < JoyButton0 )
 		{
@@ -672,6 +674,8 @@ int FeInputSingle::get_current_pos() const
 
 		int temp = 0;
 		int id = joymap2raw( m_type - Joystick0 );
+		if ( id < 0 )
+			return 0;
 
 		switch ( m_code )
 		{
@@ -706,7 +710,7 @@ std::string FeInputSingle::get_joy_name() const
 	{
 		int raw_id = joymap2raw( m_type - Joystick0 );
 
-		if ( FeJoystick::isConnected( raw_id ) )
+		if (( raw_id >= 0 ) && FeJoystick::isConnected( raw_id ) )
 			return FeJoystick::getName( raw_id );
 	}
 	return "";
@@ -910,7 +914,8 @@ const char *FeInputMap::commandDispStrings[] =
 
 FeInputMap::FeInputMap()
 	: m_defaults( (int)Select ),
-	m_mmove_count( 0 )
+	m_mmove_count( 0 ),
+	m_last_cmd_was_release( false )
 {
 	// Set default actions for the "UI" commands (Back, Up, Down, Left, Right)
 	//
@@ -1059,48 +1064,98 @@ void FeInputMap::initialize_mappings()
 
 void FeInputMap::on_joystick_connect()
 {
+	clear_tracked_keys();
 	joy_raw_map_init( m_joy_config );
 }
 
-FeInputMap::Command FeInputMap::get_command_from_tracked_keys( const int joy_thresh ) const
+void FeInputMap::prune_stale_tracked_keys( const int joy_thresh )
 {
+	for ( std::set< FeInputSingle >::iterator it = m_tracked_keys.begin();
+			it != m_tracked_keys.end(); )
+	{
+		if ( !(*it).get_current_state( joy_thresh ) )
+			it = m_tracked_keys.erase( it );
+		else
+			++it;
+	}
+}
+
+FeInputMap::Command FeInputMap::get_command_from_tracked_keys(
+	const int joy_thresh,
+	const FeInputSingle *trigger ) const
+{
+	(void)joy_thresh;
 	FeInputMap::Command retval = FeInputMap::LAST_COMMAND;
 	size_t rank=0; // only replace retval if we found a higher rank
 
-	for ( std::set< FeInputSingle >::iterator itt = m_tracked_keys.begin(); itt != m_tracked_keys.end(); ++itt )
+	if ( trigger )
 	{
-		//
-		// Check for trigger on tracked keys
-		//
 		std::map< FeInputSingle, std::vector< FeInputMapEntry * > >::const_iterator it;
-		it = m_single_map.find( *itt );
-
-		if ( it == m_single_map.end() )
+		it = m_single_map.find( *trigger );
+		if ( it != m_single_map.end() )
 		{
-			// this should not happen!
-			ASSERT( 0 );
-			continue;
-		}
-
-		std::vector< FeInputMapEntry *>::const_iterator itv;
-		for ( itv = (*it).second.begin(); itv != (*it).second.end(); ++itv )
-		{
-			bool found=true;
-
-			for ( std::set< FeInputSingle >::const_iterator its = (*itv)->inputs.begin();
-					its != (*itv)->inputs.end(); ++its )
+			std::vector< FeInputMapEntry *>::const_iterator itv;
+			for ( itv = (*it).second.begin(); itv != (*it).second.end(); ++itv )
 			{
-				if ( m_tracked_keys.find( *its ) == m_tracked_keys.end() )
+				if ( (*itv)->inputs.size() <= rank )
+					continue;
+
+				bool found=true;
+				for ( std::set< FeInputSingle >::const_iterator its = (*itv)->inputs.begin();
+						its != (*itv)->inputs.end(); ++its )
 				{
-					found=false;
-					break;
+					if ( m_tracked_keys.find( *its ) == m_tracked_keys.end() )
+					{
+						found=false;
+						break;
+					}
+				}
+
+				if ( found )
+				{
+					retval = (*itv)->command;
+					rank = (*itv)->inputs.size();
 				}
 			}
+		}
+	}
+	else
+	{
+		for ( std::set< FeInputSingle >::iterator itt = m_tracked_keys.begin(); itt != m_tracked_keys.end(); ++itt )
+		{
+			//
+			// Check for trigger on tracked keys
+			//
+			std::map< FeInputSingle, std::vector< FeInputMapEntry * > >::const_iterator it;
+			it = m_single_map.find( *itt );
 
-			if ( found && ( (*itv)->inputs.size() > rank ) )
+			if ( it == m_single_map.end() )
 			{
-				retval = (*itv)->command;
-				rank = (*itv)->inputs.size();
+				// this should not happen!
+				ASSERT( 0 );
+				continue;
+			}
+
+			std::vector< FeInputMapEntry *>::const_iterator itv;
+			for ( itv = (*it).second.begin(); itv != (*it).second.end(); ++itv )
+			{
+				bool found=true;
+
+				for ( std::set< FeInputSingle >::const_iterator its = (*itv)->inputs.begin();
+						its != (*itv)->inputs.end(); ++its )
+				{
+					if ( m_tracked_keys.find( *its ) == m_tracked_keys.end() )
+					{
+						found=false;
+						break;
+					}
+				}
+
+				if ( found && ( (*itv)->inputs.size() > rank ) )
+				{
+					retval = (*itv)->command;
+					rank = (*itv)->inputs.size();
+				}
 			}
 		}
 	}
@@ -1114,6 +1169,7 @@ FeInputMap::Command FeInputMap::get_command_from_tracked_keys( const int joy_thr
 void FeInputMap::clear_tracked_keys()
 {
 	m_tracked_keys.clear();
+	m_last_cmd_was_release = false;
 }
 
 namespace
@@ -1139,13 +1195,25 @@ namespace
 
 FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc_rect, const int joy_thresh )
 {
+	m_last_cmd_was_release = false;
+
 	FeInputSingle index( e, mc_rect, joy_thresh );
+
+	// Clean Schmitt-trigger hysteresis on axis release so small analog jitter
+	// right around joy_thresh cannot double-fire release-triggered commands.
+	const int axis_hyst = std::min( 5, joy_thresh / 2 );
+	const int release_thresh = std::max( 0, joy_thresh - axis_hyst );
 
 	switch ( e.type )
 	{
 	case FeEvent::Closed:
-		m_tracked_keys.clear();
+		clear_tracked_keys();
 		return ExitToDesktop;
+
+	case FeEvent::LostFocus:
+	case FeEvent::JoystickDisconnected:
+		clear_tracked_keys();
+		return LAST_COMMAND;
 
 	case FeEvent::JoystickMoved:
 		{
@@ -1167,13 +1235,15 @@ FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc
 				{
 					FeInputSingle tt( joy_type, dirs[i].code );
 					if ( ( m_tracked_keys.find( tt ) != m_tracked_keys.end() )
-						&& ( ( e.joystickMove.position * dirs[i].dir ) <= joy_thresh ) )
+						&& ( ( e.joystickMove.position * dirs[i].dir ) <= release_thresh ) )
 					{
-						FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
-						if ( temp != LAST_COMMAND )
-							return temp;
-
+						FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh, &tt );
 						m_tracked_keys.erase( tt );
+						if ( temp != LAST_COMMAND )
+						{
+							m_last_cmd_was_release = true;
+							return temp;
+						}
 					}
 				}
 			}
@@ -1199,9 +1269,13 @@ FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc
 			FeInputSingle tt( te, mc_rect, joy_thresh );
 			if ( m_tracked_keys.find( tt ) != m_tracked_keys.end() )
 			{
-				FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
+				FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh, &tt );
+				m_tracked_keys.erase( tt );
 				if ( temp != LAST_COMMAND )
+				{
+					m_last_cmd_was_release = true;
 					return temp;
+				}
 			}
 		}
 		break;
@@ -1209,13 +1283,17 @@ FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc
 	case FeEvent::MouseMoved:
 	case FeEvent::TouchEnded:
 		{
-			m_tracked_keys.insert( index );
-			FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
-			if ( temp != LAST_COMMAND )
-				return temp;
+			if ( index.get_type() == FeInputSingle::Unsupported )
+				return LAST_COMMAND;
 
+			if ( m_single_map.find( index ) == m_single_map.end() )
+				return LAST_COMMAND;
+
+			prune_stale_tracked_keys( joy_thresh );
+			m_tracked_keys.insert( index );
+			FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh, &index );
 			m_tracked_keys.erase( index );
-			return LAST_COMMAND;
+			return temp;
 		}
 		break;
 
@@ -1232,6 +1310,13 @@ FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc
 	if ( it == m_single_map.end() )
 		return LAST_COMMAND;
 
+	// Before evaluating a newly pressed mapped input, prune any phantom entries
+	// whose live hardware state is no longer active (e.g. a missed release under load).
+	// Skip pruning if `index` is already tracked so we don't disturb an in-flight
+	// press+release burst queued in a single SDL_PumpEvents() batch.
+	if ( !m_tracked_keys.empty() && ( m_tracked_keys.find( index ) == m_tracked_keys.end() ) )
+		prune_stale_tracked_keys( joy_thresh );
+
 	//
 	// Special case: if this is a single button press for a repeatable command
 	// then we trigger on the down event.  For everthing else we wait for up
@@ -1247,11 +1332,12 @@ FeInputMap::Command FeInputMap::map_input( const FeEvent &e, const FeIntRect &mc
 		{
 			m_tracked_keys.insert( index );
 
-			FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh );
+			FeInputMap::Command temp = get_command_from_tracked_keys( joy_thresh, &index );
 
 			if ( temp != LAST_COMMAND )
 				return temp;
 
+			m_tracked_keys.erase( index );
 			return c;
 		}
 	}

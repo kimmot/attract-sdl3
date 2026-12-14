@@ -112,6 +112,9 @@ namespace FeJoystick
 	// refresh the state of all joysticks
 	void update();
 
+	// re-sync cached axis/hat tracking to live hardware positions and clear hysteresis
+	void reset_axis_state();
+
 	bool isConnected( unsigned int joy );
 	std::string getName( unsigned int joy );
 	float getAxisPosition( unsigned int joy, int axis );
